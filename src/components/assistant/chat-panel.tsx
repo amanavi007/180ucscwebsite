@@ -102,7 +102,7 @@ export function ChatPanel({
     setAttachError(null);
     setReading(true);
     try {
-      const uploaded = [];
+      const uploaded: ReceiptMarker[] = [];
       for (const f of picked) {
         const ref = await uploadReceiptFile(f);
         uploaded.push({ path: ref.path, name: ref.file_name, size: ref.size_bytes, takenOn: ref.taken_on ?? undefined });
