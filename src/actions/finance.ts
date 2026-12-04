@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { generateText, Output } from "ai";
 import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/lib/supabase/database.types";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { buildModel } from "@/lib/assistant/provider";
 import { currentHolder, getFinanceSnapshot, SOMECA_RULES_KEY } from "@/lib/data/finance";
@@ -11,7 +12,6 @@ import { logAudit } from "@/lib/audit";
 import { isExec } from "@/lib/auth/roles";
 import { fetchInChunks, runInChunks } from "@/lib/paginate";
 import { guessCategory } from "@/lib/finance/categorize";
-import { computePoolBalance } from "@/lib/finance/balances";
 import { buildRoster, categoryForKind, effectiveStatus, incomeFieldsFor, type CollectionKind } from "@/lib/finance/collections";
 import { toCents } from "@/lib/finance/money";
 import { canSignOff, checkReconcileInput } from "@/lib/finance/reconcile";
@@ -21,6 +21,7 @@ import { validateEntryInput, type EntryInput } from "@/lib/finance/validate";
 import type { ImportDraft } from "@/lib/finance/sheet-import";
 import type { VenmoDraft } from "@/lib/finance/venmo-import";
 import { extractReceipt, receiptModelSchema, type ReceiptDraft } from "@/lib/finance/receipt";
+import { lockedQuarterName, parseChecklist } from "@/lib/finance/close";
 import { planEntryEdit, type EntryPatch } from "@/lib/finance/edit";
 import { buildEntryTextPrompt, entryTextModelSchema, matchMember, normalizeEntryText, type EntryTextDraft } from "@/lib/finance/entry-text";
 import {
@@ -104,9 +105,9 @@ export async function createEntry(input: CreateEntryInput): Promise<ActionResult
     if (held?.[0]?.holder_id === v.fronted_by) v = { ...v, fronted_by: null, pool: "unofficial" };
   }
 
-  const { data: created, error } = await supabase
-    .from("finance_entries")
-    .insert({
+  // One database call: the entry, its receipts, the planned expense it fulfils and its audit rows all save together or not at all.
+  const { error } = await supabase.rpc("finance_create_entry", {
+    p: {
       date: v.date,
       type: v.type,
       pool: v.pool,
@@ -122,47 +123,16 @@ export async function createEntry(input: CreateEntryInput): Promise<ActionResult
       someca_verdict: v.type === "expense" ? (input.someca?.verdict ?? null) : null,
       someca_reason: v.type === "expense" ? (input.someca?.reason?.slice(0, 160) ?? null) : null,
       someca_override: v.type === "expense" ? (input.someca?.override ?? false) : false,
-      created_by: denied.profile.id,
-    })
-    .select("id")
-    .single();
-  if (error || !created) return { error: error?.message ?? "Could not save the entry." };
-
-  // From here on a failure undoes the entry, so nothing is left half-attached.
-  const undo = async (message: string): Promise<ActionResult> => {
-    await supabase.from("finance_entries").delete().eq("id", created.id);
-    // The receipt rows went with the entry; take their files out of storage too so nothing is left behind.
+      planned_id: planId,
+      receipts: receipts.map((r) => ({ path: r.path, file_name: r.file_name, mime: r.mime, size_bytes: r.size_bytes })),
+    },
+  });
+  if (error) {
+    // The entry did not save, so the receipt files already uploaded have nothing to attach to.
     if (receipts.length > 0) await supabase.storage.from("finance-receipts").remove(receipts.map((r) => r.path));
-    return { error: message };
-  };
-
-  if (receipts.length > 0) {
-    const { error: receiptError } = await supabase.from("finance_receipts").insert(
-      receipts.map((r) => ({
-        entry_id: created.id,
-        path: r.path,
-        file_name: r.file_name.slice(0, 200),
-        mime: r.mime,
-        size_bytes: r.size_bytes,
-        uploaded_by: denied.profile.id,
-      })),
-    );
-    if (receiptError) return undo("Couldn't attach the receipt. Nothing was saved. Try again.");
+    return { error: error.message };
   }
 
-  if (planId) {
-    const { data: updated, error: planError } = await supabase
-      .from("finance_planned")
-      .update({ status: "done", converted_entry_id: created.id })
-      .eq("id", planId)
-      .eq("status", "planned")
-      .select("id");
-    if (planError || !updated || updated.length === 0) return undo("That planned expense was just used or dropped. Nothing was saved.");
-    await logAudit(denied.profile.id, "finance.planned_converted", v.description.trim(), `$${v.amount.toFixed(2)}`);
-  }
-
-  await logAudit(denied.profile.id, "finance.entry_created", v.description.trim() || v.type, `${v.type} $${v.amount.toFixed(2)}`);
-  if (receipts.length > 0) await logAudit(denied.profile.id, "finance.receipt_uploaded", v.description.trim(), `${receipts.length} file(s)`);
   refresh();
   return {};
 }
@@ -173,38 +143,9 @@ export async function voidEntry(id: string, reason: string): Promise<ActionResul
   if (!reason.trim()) return { error: "Say why you're voiding it." };
 
   const supabase = await createClient();
-  const { data: entry, error: loadError } = await supabase
-    .from("finance_entries")
-    .select("id, type, amount, description, voided_at")
-    .eq("id", id)
-    .single();
-  if (loadError || !entry) return { error: "That entry doesn't exist." };
-  if (entry.voided_at) return { error: "That entry is already voided." };
-
-  if (entry.type === "expense") {
-    const { data: allocs, error: allocError } = await supabase
-      .from("finance_payback_allocations")
-      .select("payback_id")
-      .eq("expense_id", id);
-    if (allocError) return { error: allocError.message };
-    if (allocs.length > 0) {
-      const { data: paybacks, error: pbError } = await supabase
-        .from("finance_entries")
-        .select("id")
-        .in("id", allocs.map((a) => a.payback_id)) // in-ok: one expense has only a handful of paybacks
-        .is("voided_at", null);
-      if (pbError) return { error: pbError.message };
-      if (paybacks.length > 0) return { error: "Part of this was already paid back. Void that payback first." };
-    }
-  }
-
-  const { error } = await supabase
-    .from("finance_entries")
-    .update({ voided_at: new Date().toISOString(), voided_by: denied.profile.id, void_reason: reason.trim() })
-    .eq("id", id);
+  const { error } = await supabase.rpc("finance_void_entry", { p_id: id, p_reason: reason.trim() });
   if (error) return { error: error.message };
 
-  await logAudit(denied.profile.id, "finance.entry_voided", entry.description || entry.type, `$${entry.amount.toFixed(2)}: ${reason.trim()}`);
   refresh();
   return {};
 }
@@ -244,33 +185,21 @@ export async function recordPayback(input: PaybackInput): Promise<ActionResult> 
 
   const name = people.find((p) => p.id === input.member_id)?.name ?? "member";
   const supabase = await createClient();
-  const { data: payback, error } = await supabase
-    .from("finance_entries")
-    .insert({
+  // The payback and the expenses it settles are saved in one call; the database refuses a payback that doesn't add up.
+  const { error } = await supabase.rpc("finance_record_payback", {
+    p: {
       date: input.date,
-      type: "payback",
       pool: input.pool,
       amount: input.amount,
-      counterparty_member_id: input.member_id,
+      member_id: input.member_id,
       method: input.method,
-      category: null,
       description: input.note.trim() || `Paid back ${name}`,
-      created_by: denied.profile.id,
-    })
-    .select("id")
-    .single();
-  if (error || !payback) return { error: error?.message ?? "Could not record the payback." };
+      name,
+      allocations: split.allocations.map((a) => ({ expense_id: a.expense_id, amount: a.amount })),
+    },
+  });
+  if (error) return { error: error.message };
 
-  const { error: allocError } = await supabase
-    .from("finance_payback_allocations")
-    .insert(split.allocations.map((a) => ({ payback_id: payback.id, expense_id: a.expense_id, amount: a.amount })));
-  if (allocError) {
-    // Without its allocations the payback would look like free-floating spending, so take it back out.
-    await supabase.from("finance_entries").delete().eq("id", payback.id);
-    return { error: allocError.message };
-  }
-
-  await logAudit(denied.profile.id, "finance.payback_recorded", name, `$${input.amount.toFixed(2)} from ${input.pool ?? "unknown pool"}`);
   refresh();
   return {};
 }
@@ -322,11 +251,10 @@ export async function importEntries(drafts: ImportDraft[]): Promise<ActionResult
 
   const supabase = await createClient();
   const openFrom = (await getFinanceSnapshot()).configs.find((c) => c.pool === "unofficial")?.counts_from;
-  const { error } = await supabase.from("finance_entries").insert(
-    drafts.map((d) => ({
+  const { error } = await supabase.rpc("finance_import_entries", {
+    p_rows: drafts.map((d) => ({
       date: d.date,
       type: d.type,
-      pool: "unofficial" as const,
       amount: d.amount,
       counterparty_name: d.counterparty_name,
       method: d.method,
@@ -334,12 +262,10 @@ export async function importEntries(drafts: ImportDraft[]): Promise<ActionResult
       description: d.description,
       // Rows from before the pool opened are already inside its opening balance.
       is_history: !!openFrom && d.date < openFrom,
-      created_by: denied.profile.id,
     })),
-  );
+  });
   if (error) return { error: error.message };
 
-  await logAudit(denied.profile.id, "finance.imported", "Venmo sheet", `${drafts.length} rows`);
   refresh();
   return { imported: drafts.length };
 }
@@ -384,71 +310,44 @@ export async function importVenmo(input: {
   }
 
   const supabase = await createClient();
-  const taken = await fetchInChunks<{ external_id: string | null }>(
-    drafts.map((d) => d.external_id),
-    (chunk, from, to) => supabase.from("finance_entries").select("external_id").in("external_id", chunk).order("id").range(from, to),
-  );
-  const have = new Set(taken.flatMap((t) => (t.external_id ? [t.external_id] : [])));
-  const fresh = drafts.filter((d) => !have.has(d.external_id));
-  if (fresh.length === 0) return { imported: 0, skipped: drafts.length };
-
   const snapshot = await getFinanceSnapshot();
   const config = snapshot.configs.find((c) => c.pool === input.pool);
   const itemById = new Map(snapshot.collectionItems.map((i) => [i.id, i]));
   const collectionById = new Map(snapshot.collections.map((c) => [c.id, c]));
   // Only trust a dues match that is still unpaid in an open collection; otherwise it imports as plain income.
-  const dues = new Map<string, { itemId: string; status: "owed" | "paid" | "waived"; name: string; collectionName: string; kind: CollectionKind }>();
-  for (const d of fresh) {
+  // (The database checks the same thing again inside the import, so a race can't mark a row paid twice.)
+  const dues = new Map<string, { itemId: string; name: string; collectionName: string; kind: CollectionKind }>();
+  for (const d of drafts) {
     const item = d.collection_item_id ? itemById.get(d.collection_item_id) : undefined;
     const collection = item ? collectionById.get(item.collection_id) : undefined;
     if (!item || !collection || collection.closed || d.type !== "income") continue;
     if (effectiveStatus(item, snapshot.entries) !== "owed" || toCents(item.amount) !== toCents(d.amount)) continue;
-    dues.set(d.external_id, { itemId: item.id, status: item.status, name: item.name, collectionName: collection.name, kind: collection.kind });
+    dues.set(d.external_id, { itemId: item.id, name: item.name, collectionName: collection.name, kind: collection.kind });
   }
 
-  const { data: inserted, error } = await supabase
-    .from("finance_entries")
-    .insert(
-      fresh.map((d) => {
-        const due = dues.get(d.external_id);
-        return {
-          external_id: d.external_id,
-          date: d.date,
-          type: d.type,
-          pool: input.pool,
-          amount: d.amount,
-          counterparty_name: d.counterparty_name,
-          method: "venmo" as const,
-          category: due ? categoryForKind(due.kind) : d.category,
-          description: due ? `${due.collectionName}: ${due.name}` : d.description,
-          // Rows from before the pool opened are already inside its opening balance.
-          is_history: !!config && d.date < config.counts_from,
-          created_by: denied.profile.id,
-        };
-      }),
-    )
-    .select("id, external_id");
-  if (error) {
-    return { error: error.code === "23505" ? "Some of those were just imported. Reload and try again." : error.message };
-  }
+  // One call: rows already imported are skipped, new rows are saved, matched dues are marked paid, all in one transaction.
+  const { data, error } = await supabase.rpc("finance_import_venmo", {
+    p_pool: input.pool,
+    p_rows: drafts.map((d) => {
+      const due = dues.get(d.external_id);
+      return {
+        external_id: d.external_id,
+        date: d.date,
+        type: d.type,
+        amount: d.amount,
+        counterparty_name: d.counterparty_name,
+        category: due ? categoryForKind(due.kind) : d.category,
+        description: due ? `${due.collectionName}: ${due.name}` : d.description,
+        // Rows from before the pool opened are already inside its opening balance.
+        is_history: !!config && d.date < config.counts_from,
+        collection_item_id: due?.itemId ?? null,
+      };
+    }),
+  });
+  if (error) return { error: error.message };
 
-  let duesMarked = 0;
-  for (const row of inserted ?? []) {
-    const due = dues.get(row.external_id ?? "");
-    if (!due) continue;
-    const draft = fresh.find((d) => d.external_id === row.external_id)!;
-    const { data: flipped } = await supabase
-      .from("finance_collection_items")
-      .update({ status: "paid", entry_id: row.id, paid_date: draft.date })
-      .eq("id", due.itemId)
-      .eq("status", due.status)
-      .select("id");
-    if (flipped && flipped.length > 0) duesMarked++;
-  }
-
-  await logAudit(denied.profile.id, "finance.venmo_imported", "Venmo statement", `${fresh.length} rows${duesMarked ? `, ${duesMarked} dues marked paid` : ""}`);
   refresh();
-  return { imported: fresh.length, skipped: drafts.length - fresh.length, duesMarked };
+  return { imported: data.imported, skipped: data.skipped, duesMarked: data.dues_marked };
 }
 
 /** Which of these Venmo ids are already in the ledger, so the preview can say so. Quietly empty if the lookup isn't possible yet. */
@@ -650,11 +549,10 @@ export async function updateEntry(id: string, patch: EntryPatch): Promise<Action
   const plan = planEntryEdit(entry, patch);
   if (!plan.ok) return { error: plan.error };
 
-  const { data: saved, error } = await supabase.from("finance_entries").update(plan.changes).eq("id", id).is("voided_at", null).select("id");
+  // The database records each field's old and new value in the audit row, in the same transaction as the edit.
+  const { error } = await supabase.rpc("finance_update_entry", { p_id: id, p_changes: plan.changes as Json, p_summary: plan.summary });
   if (error) return { error: error.message };
-  if (!saved || saved.length === 0) return { error: "That entry was just voided." };
 
-  await logAudit(denied.profile.id, "finance.entry_edited", entry.description || entry.type, plan.summary);
   refresh();
   return {};
 }
@@ -803,22 +701,17 @@ export async function createCollection(input: {
   if (roster.length > MAX_ROSTER) return { error: `Up to ${MAX_ROSTER} people per collection.` };
 
   const supabase = await createClient();
-  const { data: collection, error } = await supabase
-    .from("finance_collections")
-    .insert({ name, kind: input.kind, amount: input.amount, quarter_id: input.quarter_id || null, created_by: denied.profile.id })
-    .select("id")
-    .single();
-  if (error || !collection) return { error: error?.message ?? "Could not create the collection." };
+  const { error } = await supabase.rpc("finance_create_collection", {
+    p: {
+      name,
+      kind: input.kind,
+      amount: input.amount,
+      quarter_id: input.quarter_id || null,
+      roster: roster.map((r) => ({ member_id: r.member_id, name: r.name, amount: r.amount })),
+    },
+  });
+  if (error) return { error: error.message };
 
-  const { error: itemsError } = await supabase
-    .from("finance_collection_items")
-    .insert(roster.map((r) => ({ collection_id: collection.id, member_id: r.member_id, name: r.name, amount: r.amount })));
-  if (itemsError) {
-    await supabase.from("finance_collections").delete().eq("id", collection.id);
-    return { error: itemsError.message };
-  }
-
-  await logAudit(denied.profile.id, "finance.collection_created", name, `${roster.length} people at $${input.amount.toFixed(2)}`);
   refresh();
   return {};
 }
@@ -870,80 +763,39 @@ export async function markCollectionPaid(input: {
   const notOwed = items.find((i) => effectiveStatus(i, entries) !== "owed");
   if (notOwed) return { error: `${notOwed.name} is already ${effectiveStatus(notOwed, entries)}.` };
 
-  const supabase = await createClient();
-  const created: { itemId: string; entryId: string; wasStatus: "owed" | "paid" | "waived" }[] = [];
-  const rollback = async (message: string): Promise<ActionResult> => {
-    for (const c of created) {
-      await supabase.from("finance_entries").delete().eq("id", c.entryId);
-      await supabase.from("finance_collection_items").update({ status: c.wasStatus, entry_id: null, paid_date: null }).eq("id", c.itemId);
-    }
-    return { error: message };
-  };
-
+  const rows: Json[] = [];
   for (const item of items) {
     const fields = incomeFieldsFor(item, collection, { date: input.date, method: input.method, pool: collection.pool });
     const checked = validateEntryInput(fields);
-    if (!checked.ok) return rollback(checked.error);
-
-    const { data: entry, error } = await supabase
-      .from("finance_entries")
-      .insert({
-        date: fields.date,
-        type: "income",
-        pool: fields.pool,
-        amount: fields.amount,
-        counterparty_member_id: item.member_id,
-        counterparty_name: fields.counterparty_name,
-        method: (fields.method as PayMethod | null) || null,
-        category: fields.category,
-        description: fields.description,
-        created_by: denied.profile.id,
-      })
-      .select("id")
-      .single();
-    if (error || !entry) return rollback(error?.message ?? "Could not record a payment.");
-
-    // Only flip the row if nobody changed it since we read it, so a double click can't record two payments.
-    const { data: flipped, error: itemError } = await supabase
-      .from("finance_collection_items")
-      .update({ status: "paid", entry_id: entry.id, paid_date: input.date })
-      .eq("id", item.id)
-      .eq("status", item.status)
-      .select("id");
-    if (itemError || !flipped || flipped.length === 0) {
-      await supabase.from("finance_entries").delete().eq("id", entry.id);
-      return rollback(itemError?.message ?? `${item.name} was just changed by someone else. Reload and try again.`);
-    }
-    created.push({ itemId: item.id, entryId: entry.id, wasStatus: item.status });
+    if (!checked.ok) return { error: checked.error };
+    rows.push({
+      item_id: item.id,
+      date: fields.date,
+      pool: fields.pool,
+      amount: fields.amount,
+      counterparty_name: fields.counterparty_name,
+      method: (fields.method as PayMethod | null) || null,
+      category: fields.category,
+      description: fields.description,
+    });
   }
 
-  await logAudit(denied.profile.id, "finance.collection_paid", collection.name, `${items.length} paid`);
+  // All the payments and their rows flip together; each row is locked, so a double click can't record two.
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("finance_mark_collection_paid", { p_collection: collection.id, p_rows: rows });
+  if (error) return { error: error.message };
+
   refresh();
-  return { marked: items.length };
+  return { marked: data };
 }
 
 export async function markCollectionUnpaid(item_id: string): Promise<ActionResult> {
   const denied = await requireExec();
   if (denied.error) return { error: denied.error };
   const supabase = await createClient();
-  const { data: item } = await supabase.from("finance_collection_items").select("id, name, status, entry_id").eq("id", item_id).maybeSingle();
-  if (!item) return { error: "That row doesn't exist." };
-  if (item.status !== "paid") return { error: "That row isn't marked paid." };
-
-  if (item.entry_id) {
-    await supabase
-      .from("finance_entries")
-      .update({ voided_at: new Date().toISOString(), voided_by: denied.profile.id, void_reason: "Marked unpaid" })
-      .eq("id", item.entry_id)
-      .is("voided_at", null);
-  }
-  const { error } = await supabase
-    .from("finance_collection_items")
-    .update({ status: "owed", entry_id: null, paid_date: null })
-    .eq("id", item_id);
+  const { error } = await supabase.rpc("finance_mark_collection_unpaid", { p_item: item_id });
   if (error) return { error: error.message };
 
-  await logAudit(denied.profile.id, "finance.collection_unpaid", item.name);
   refresh();
   return {};
 }
@@ -990,27 +842,21 @@ export async function reconcilePool(input: {
   if (denied.error) return { error: denied.error };
   if (!isPool(input.pool)) return { error: "Pick a pool." };
 
-  const { configs, entries } = await getFinanceSnapshot();
+  const { configs } = await getFinanceSnapshot();
   const config = configs.find((c) => c.pool === input.pool);
   const checked = checkReconcileInput({ config, asOf: input.as_of, today: getOrgTodayDateString(), actual: input.actual_balance });
   if (!checked.ok) return { error: checked.error };
 
-  const computedCents = computePoolBalance(input.pool, config!, entries, input.as_of);
-  const differenceCents = toCents(input.actual_balance) - computedCents;
-
+  // The tracker's balance is worked out inside the database, so the number stored is the one the ledger really produces.
   const supabase = await createClient();
-  const { error } = await supabase.from("finance_reconciliations").insert({
-    pool: input.pool,
-    as_of: input.as_of,
-    actual_balance: input.actual_balance,
-    computed_balance: computedCents / 100,
-    difference: differenceCents / 100,
-    note: input.note.trim().slice(0, 300) || null,
-    reconciled_by: denied.profile.id,
+  const { error } = await supabase.rpc("finance_reconcile", {
+    p_pool: input.pool,
+    p_as_of: input.as_of,
+    p_actual: input.actual_balance,
+    p_note: input.note,
   });
   if (error) return { error: error.message };
 
-  await logAudit(denied.profile.id, "finance.reconciled", input.pool, differenceCents === 0 ? "matches" : `off by $${(differenceCents / 100).toFixed(2)}`);
   refresh();
   return {};
 }
@@ -1105,10 +951,12 @@ export async function autoCategorizeEntries(): Promise<ActionResult & { changed?
   const denied = await requireExec();
   if (denied.error) return { error: denied.error };
 
-  const { entries } = await getFinanceSnapshot();
+  const { entries, closes } = await getFinanceSnapshot();
   const byCategory = new Map<string, string[]>();
   for (const e of entries) {
     if (e.category && e.category !== "Other") continue;
+    // Voided entries and entries in a closed quarter are left alone (a closed quarter's categories are locked).
+    if (e.voided_at || lockedQuarterName(e.date, closes)) continue;
     const guess = guessCategory(`${e.description} ${e.counterparty_name ?? ""}`);
     if (!guess) continue;
     byCategory.set(guess, [...(byCategory.get(guess) ?? []), e.id]);
@@ -1126,4 +974,150 @@ export async function autoCategorizeEntries(): Promise<ActionResult & { changed?
   await logAudit(denied.profile.id, "finance.categorized", "Ledger", `${changed} entries: ${detail}`);
   refresh();
   return { changed };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Quick-add many entries (the assistant's "add these to the ledger"), history, and quarter close
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface LedgerRowInput {
+  date: string;
+  type: "income" | "expense";
+  amount: number;
+  description: string;
+  /** The other side: who paid the club, or who the club paid. */
+  who?: string | null;
+  category?: string | null;
+  method?: PayMethod | null;
+  /** Which pool the money moved through. Defaults to Unofficial, where this club's day-to-day money is. */
+  pool?: Pool | null;
+  /** A member who paid out of pocket and is owed back (an expense only). */
+  paid_by_id?: string | null;
+}
+
+export const MAX_BULK_ENTRIES = 40;
+
+/** Adds several simple income/expense entries in one transaction: all of them or none. */
+export async function addLedgerEntries(rows: LedgerRowInput[], via = "bulk add"): Promise<ActionResult & { added?: number }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (rows.length === 0) return { error: "Nothing to add." };
+  if (rows.length > MAX_BULK_ENTRIES) return { error: `Add up to ${MAX_BULK_ENTRIES} entries at a time.` };
+
+  const supabase = await createClient();
+  const { data: held } = await supabase
+    .from("finance_custody")
+    .select("holder_id")
+    .eq("pool", "unofficial")
+    .order("from_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const holderId = held?.[0]?.holder_id ?? null;
+
+  const payload: Json[] = [];
+  for (const [i, row] of rows.entries()) {
+    const label = `Row ${i + 1} (${row.description || row.type})`;
+    // Paying out of pocket only means something for an expense; the Unofficial holder already has the money.
+    const outOfPocket = row.type === "expense" && row.paid_by_id && row.paid_by_id !== holderId ? row.paid_by_id : null;
+    const pool = outOfPocket ? null : (row.pool ?? "unofficial");
+    const checked = validateEntryInput({
+      type: row.type,
+      date: row.date,
+      amount: row.amount,
+      pool,
+      to_pool: null,
+      fronted_by: outOfPocket,
+      counterparty_name: row.who ?? null,
+      method: row.method ?? null,
+      category: row.category ?? null,
+      description: row.description,
+    });
+    if (!checked.ok) return { error: `${label}: ${checked.error}` };
+    const v = checked.value;
+    payload.push({
+      date: v.date,
+      type: v.type,
+      pool: v.pool,
+      to_pool: null,
+      amount: v.amount,
+      fronted_by: v.fronted_by,
+      counterparty_name: v.counterparty_name?.trim().slice(0, 120) || null,
+      method: (v.method as PayMethod | null) || null,
+      category: v.category || guessCategory(`${v.description} ${v.counterparty_name ?? ""}`) || null,
+      description: v.description.trim().slice(0, 200),
+    });
+  }
+
+  const { data, error } = await supabase.rpc("finance_create_entries", { p_rows: payload, p_via: via });
+  if (error) return { error: error.message };
+  refresh();
+  return { added: data };
+}
+
+export interface EntryHistoryRow {
+  id: string;
+  when: string;
+  who: string;
+  action: string;
+  detail: string | null;
+  changes: { field: string; from: string | null; to: string | null }[];
+}
+
+/** Everything that happened to one ledger entry, newest first. One indexed query on the audit log. */
+export async function getEntryHistory(entryId: string): Promise<{ rows?: EntryHistoryRow[]; error?: string }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("audit_log")
+    .select("id, action, detail, changes, created_at, actor:profiles(name)")
+    .eq("entity_type", "finance_entry")
+    .eq("entity_id", entryId)
+    .order("created_at", { ascending: false });
+  if (error) return { error: error.message };
+
+  const rows = (data as unknown as { id: string; action: string; detail: string | null; changes: Record<string, { from: unknown; to: unknown }> | null; created_at: string; actor: { name: string } | null }[]).map((r) => ({
+    id: r.id,
+    when: r.created_at,
+    who: r.actor?.name ?? "Someone (removed)",
+    action: r.action,
+    detail: r.detail,
+    changes: Object.entries(r.changes ?? {}).map(([field, c]) => ({
+      field,
+      from: c.from === null || c.from === undefined ? null : String(c.from),
+      to: c.to === null || c.to === undefined ? null : String(c.to),
+    })),
+  }));
+  return { rows };
+}
+
+/** The close checklist for a quarter, worked out by the database from the live ledger. */
+export async function getCloseChecklist(quarterId: string) {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error } as const;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("finance_close_checklist", { p_quarter: quarterId, p_today: getOrgTodayDateString() });
+  if (error) return { error: error.message } as const;
+  return { items: parseChecklist(data) } as const;
+}
+
+export async function closeQuarter(quarterId: string, note: string): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("finance_close_quarter", { p_quarter: quarterId, p_today: getOrgTodayDateString(), p_note: note.trim().slice(0, 300) || null });
+  if (error) return { error: error.message };
+  refresh();
+  return {};
+}
+
+export async function reopenQuarter(quarterId: string, reason: string): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (!reason.trim()) return { error: "Say why you're reopening it." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("finance_reopen_quarter", { p_quarter: quarterId, p_reason: reason.trim().slice(0, 300) });
+  if (error) return { error: error.message };
+  refresh();
+  return {};
 }

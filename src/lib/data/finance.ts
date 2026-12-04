@@ -8,6 +8,7 @@ import type { PlannedItem } from "@/lib/finance/planned";
 import { DEFAULT_SOMECA_RULES } from "@/lib/finance/someca";
 import { collectionStats, type CollectionItem, type CollectionKind } from "@/lib/finance/collections";
 import { daysSinceReconciled, type Reconciliation } from "@/lib/finance/reconcile";
+import type { CloseSnapshot, QuarterClose } from "@/lib/finance/close";
 import { getOrgTodayDateString } from "@/lib/date";
 
 export interface CustodyRecord {
@@ -38,6 +39,8 @@ export interface FinanceSnapshot {
   /** Newest first. */
   reconciliations: Reconciliation[];
   budgets: { quarter_id: string; category: string; amount: number }[];
+  /** Every quarter close, newest first. A close with no reopened_at is locking its quarter. */
+  closes: QuarterClose[];
 }
 
 export interface FinanceCollection {
@@ -63,7 +66,7 @@ export const SOMECA_RULES_KEY = "finance_someca_rules";
 /** The whole finance picture. A club ledger is small (hundreds of rows), so pages read it all and compute in code. */
 export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
   const supabase = await createClient();
-  const [configs, entries, allocations, custody, people, projects, planned, rules, receipts, collections, collectionItems, reconciliations, budgets] = await Promise.all([
+  const [configs, entries, allocations, custody, people, projects, planned, rules, receipts, collections, collectionItems, reconciliations, budgets, closes, quarters] = await Promise.all([
     supabase.from("finance_pools").select("pool, opening_balance, counts_from"),
     fetchAllPages<LedgerEntry>((from, to) =>
       supabase
@@ -114,6 +117,11 @@ export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
       .order("as_of", { ascending: false })
       .order("created_at", { ascending: false }),
     supabase.from("finance_budgets").select("quarter_id, category, amount"),
+    supabase
+      .from("finance_quarter_closes")
+      .select("id, quarter_id, closed_at, closed_by, note, snapshot, reopened_at, reopened_by, reopen_reason")
+      .order("closed_at", { ascending: false }),
+    supabase.from("quarters").select("id, name, start_date, end_date"),
   ]);
   if (configs.error) throw configs.error;
   if (custody.error) throw custody.error;
@@ -123,6 +131,8 @@ export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
   if (collections.error) throw collections.error;
   if (reconciliations.error) throw reconciliations.error;
   if (budgets.error) throw budgets.error;
+  if (closes.error) throw closes.error;
+  if (quarters.error) throw quarters.error;
 
   const names = new Map(people.data.map((p) => [p.id, p.name]));
   return {
@@ -142,6 +152,10 @@ export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
     collectionItems,
     reconciliations: reconciliations.data,
     budgets: budgets.data,
+    closes: closes.data.flatMap((c) => {
+      const q = quarters.data.find((x) => x.id === c.quarter_id);
+      return q ? [{ ...c, quarter_name: q.name, start_date: q.start_date, end_date: q.end_date, snapshot: c.snapshot as CloseSnapshot }] : [];
+    }),
   };
 }
 

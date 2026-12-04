@@ -704,6 +704,11 @@ export interface Database {
           target_label: string | null;
           detail: string | null;
           created_at: string;
+          /** What the row is about (finance_entry, finance_quarter, ...), with its id, so history is one indexed query. */
+          entity_type: string | null;
+          entity_id: string | null;
+          /** { field: { from, to } } for edits. */
+          changes: Json | null;
         };
         Insert: {
           id?: string;
@@ -712,6 +717,9 @@ export interface Database {
           target_label?: string | null;
           detail?: string | null;
           created_at?: string;
+          entity_type?: string | null;
+          entity_id?: string | null;
+          changes?: Json | null;
         };
         Update: Partial<Database["public"]["Tables"]["audit_log"]["Insert"]>;
         Relationships: [];
@@ -1040,6 +1048,22 @@ export interface Database {
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["finance_reconciliations"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_quarter_closes: {
+        Row: {
+          id: string;
+          quarter_id: string;
+          closed_at: string;
+          closed_by: string | null;
+          note: string | null;
+          snapshot: Json;
+          reopened_at: string | null;
+          reopened_by: string | null;
+          reopen_reason: string | null;
+        };
+        Insert: { id?: string; quarter_id: string; closed_by?: string | null; note?: string | null; snapshot: Json };
+        Update: Partial<Database["public"]["Tables"]["finance_quarter_closes"]["Insert"]>;
         Relationships: [];
       };
       finance_budgets: {
@@ -1796,6 +1820,31 @@ export interface Database {
       };
     };
     Functions: {
+      finance_create_entry: { Args: { p: Json }; Returns: string };
+      finance_create_entries: { Args: { p_rows: Json; p_via?: string | null }; Returns: number };
+      finance_record_payback: { Args: { p: Json }; Returns: string };
+      finance_void_entry: { Args: { p_id: string; p_reason: string }; Returns: undefined };
+      finance_update_entry: { Args: { p_id: string; p_changes: Json; p_summary?: string | null }; Returns: undefined };
+      finance_create_collection: { Args: { p: Json }; Returns: string };
+      finance_mark_collection_paid: { Args: { p_collection: string; p_rows: Json }; Returns: number };
+      finance_mark_collection_unpaid: { Args: { p_item: string }; Returns: undefined };
+      finance_import_entries: { Args: { p_rows: Json }; Returns: number };
+      finance_import_venmo: {
+        Args: { p_pool: "unofficial" | "official"; p_rows: Json };
+        Returns: { imported: number; skipped: number; dues_marked: number };
+      };
+      finance_reconcile: {
+        Args: { p_pool: "unofficial" | "official"; p_as_of: string; p_actual: number; p_note?: string | null };
+        Returns: { id: string; computed: number; difference: number };
+      };
+      finance_pool_balance: { Args: { p_pool: "unofficial" | "official"; p_as_of?: string | null }; Returns: number | null };
+      finance_ledger_drift: {
+        Args: Record<string, never>;
+        Returns: { reconciliation_id: string; pool: "unofficial" | "official"; as_of: string; recorded: number; now_computed: number }[];
+      };
+      finance_close_checklist: { Args: { p_quarter: string; p_today: string }; Returns: Json };
+      finance_close_quarter: { Args: { p_quarter: string; p_today: string; p_note?: string | null }; Returns: string };
+      finance_reopen_quarter: { Args: { p_quarter: string; p_reason: string }; Returns: undefined };
       finance_attention_counts: {
         Args: { p_today: string; p_owed_days?: number; p_stale_days?: number };
         Returns: Record<string, number>;
