@@ -32,6 +32,8 @@ const isPool = (v: unknown): v is Pool => v === "unofficial" || v === "official"
 export async function createEntry(input: EntryInput): Promise<ActionResult> {
   const denied = await requireExec();
   if (denied.error) return { error: denied.error };
+  // Paybacks are only created through recordPayback, which also settles the expenses they pay for.
+  if (input.type === "payback") return { error: "Use Pay back on the Reimbursements page for that." };
   const checked = validateEntryInput(input);
   if (!checked.ok) return { error: checked.error };
   let v = checked.value;

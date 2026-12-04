@@ -57,6 +57,12 @@ export function EntryDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  function chooseKind(next: Kind) {
+    setKind(next);
+    // A transfer needs two real pools, so "Not sure" can't carry over.
+    if (next === "transfer" && pool === "unsure") setPool("unofficial");
+  }
+
   const cents = parseMoney(amount);
   const fronted = kind === "expense" && paidBy === "member" && member !== "";
   const memberName = people.find((p) => p.id === member)?.name;
@@ -118,13 +124,13 @@ export function EntryDialog({
 
         <div className="max-h-[65dvh] space-y-4 overflow-y-auto pr-1">
           <div className="flex gap-2" role="group" aria-label="What kind of entry">
-            <FilterChip selected={kind === "expense"} onClick={() => setKind("expense")}>
+            <FilterChip selected={kind === "expense"} onClick={() => chooseKind("expense")}>
               Spent
             </FilterChip>
-            <FilterChip selected={kind === "income"} onClick={() => setKind("income")}>
+            <FilterChip selected={kind === "income"} onClick={() => chooseKind("income")}>
               Received
             </FilterChip>
-            <FilterChip selected={kind === "transfer"} onClick={() => setKind("transfer")}>
+            <FilterChip selected={kind === "transfer"} onClick={() => chooseKind("transfer")}>
               Moved between pools
             </FilterChip>
           </div>

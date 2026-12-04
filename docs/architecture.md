@@ -19,6 +19,7 @@ src/
     email/           Email builders and providers
     assistant/       AI assistant: prompt, tools, quota, proposals, evals
     outreach/        Outreach pipeline: discovery, drafting, sending, agent API
+    finance/         Money logic for the Finance area: cents math, pool balances, owed amounts, sheet import (pure, unit-tested)
     prelim-review/   AI document and slides reviewer
   proxy.ts           Refreshes the Supabase session on each request
 supabase/migrations/ Ordered SQL migrations (schema, RLS policies, functions, triggers)
