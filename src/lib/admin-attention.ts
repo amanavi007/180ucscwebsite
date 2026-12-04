@@ -12,7 +12,10 @@ export type AttentionKind =
   | "outreach-replies"
   | "outreach-attention"
   | "finance-pool"
-  | "finance-owed";
+  | "finance-owed"
+  | "finance-stale"
+  | "finance-unsigned"
+  | "finance-unpaid";
 
 export interface AttentionItem {
   kind: AttentionKind;
@@ -43,6 +46,12 @@ export interface AttentionCounts {
   financeNeedsPool?: number | null;
   /** Out-of-pocket expenses still unpaid after two weeks. */
   financeOwedOld?: number | null;
+  /** Money pools not checked against the real balance in over 30 days. */
+  financeStale?: number | null;
+  /** Balance checks waiting for a second exec's sign-off. */
+  financeUnsigned?: number | null;
+  /** Rows of open collections (dues, jackets) still unpaid. */
+  financeUnpaid?: number | null;
 }
 
 export function countBelowThreshold(rows: { attendanceRate: number | null }[], threshold: number): number {
@@ -99,6 +108,30 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       label: `${plural(counts.financeNeedsPool, "money entry needs", "money entries need")} a pool`,
       actionLabel: "Pick a pool",
       href: "/portal/admin/finance/ledger?filter=needs-pool",
+    });
+  }
+  if (counts.financeStale && counts.financeStale > 0) {
+    items.push({
+      kind: "finance-stale",
+      label: `${plural(counts.financeStale, "money pool hasn't", "money pools haven't")} been checked against the real balance in over 30 days`,
+      actionLabel: "Check now",
+      href: "/portal/admin/finance/reports",
+    });
+  }
+  if (counts.financeUnsigned && counts.financeUnsigned > 0) {
+    items.push({
+      kind: "finance-unsigned",
+      label: `${plural(counts.financeUnsigned, "balance check is", "balance checks are")} waiting for a second exec to sign off`,
+      actionLabel: "Sign off",
+      href: "/portal/admin/finance/reports",
+    });
+  }
+  if (counts.financeUnpaid && counts.financeUnpaid > 0) {
+    items.push({
+      kind: "finance-unpaid",
+      label: `${plural(counts.financeUnpaid, "collection payment is", "collection payments are")} still unpaid`,
+      actionLabel: "Open collections",
+      href: "/portal/admin/finance/collections",
     });
   }
 

@@ -146,7 +146,14 @@ describe("finance attention items", () => {
       href: "/portal/admin/finance/reimbursements",
     });
   });
+  it("flags stale checks, unsigned checks and unpaid collection rows", () => {
+    const items = buildAttentionItems({ ...base, financeStale: 1, financeUnsigned: 2, financeUnpaid: 5 });
+    expect(items.map((i) => i.kind)).toEqual(["finance-stale", "finance-unsigned", "finance-unpaid"]);
+    expect(items[0].label).toBe("1 money pool hasn't been checked against the real balance in over 30 days");
+    expect(items[1].label).toBe("2 balance checks are waiting for a second exec to sign off");
+    expect(items[2]).toMatchObject({ label: "5 collection payments are still unpaid", href: "/portal/admin/finance/collections" });
+  });
   it("adds nothing for zero or unavailable", () => {
-    expect(buildAttentionItems({ ...base, financeNeedsPool: 0, financeOwedOld: null })).toEqual([]);
+    expect(buildAttentionItems({ ...base, financeNeedsPool: 0, financeOwedOld: null, financeStale: 0, financeUnsigned: null, financeUnpaid: 0 })).toEqual([]);
   });
 });

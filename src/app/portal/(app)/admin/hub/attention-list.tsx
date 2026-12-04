@@ -16,6 +16,9 @@ const CHIP: Record<AttentionKind, { label: string; variant: "warn" | "bad" | "in
   "outreach-attention": { label: "Review", variant: "info" },
   "finance-pool": { label: "Needs a pool", variant: "warn" },
   "finance-owed": { label: "Owed", variant: "warn" },
+  "finance-stale": { label: "Unchecked", variant: "warn" },
+  "finance-unsigned": { label: "Needs sign-off", variant: "warn" },
+  "finance-unpaid": { label: "Unpaid", variant: "warn" },
 };
 
 /** The queue of things that need an exec, one row each with the button that fixes it. */

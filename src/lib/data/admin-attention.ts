@@ -55,6 +55,9 @@ export async function getAdminAttentionItems(
     outreachNeedsAttention: outreachValue?.needsAttention ?? null,
     financeNeedsPool: financeValue?.financeNeedsPool ?? null,
     financeOwedOld: financeValue?.financeOwedOld ?? null,
+    financeStale: financeValue?.financeStale ?? null,
+    financeUnsigned: financeValue?.financeUnsigned ?? null,
+    financeUnpaid: financeValue?.financeUnpaid ?? null,
     ...recruiting,
   });
 }
