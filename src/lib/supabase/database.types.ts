@@ -871,6 +871,10 @@ export interface Database {
           voided_at: string | null;
           voided_by: string | null;
           void_reason: string | null;
+          project_id: string | null;
+          someca_verdict: "ok" | "not_eligible" | "ask_advisor" | "unsure" | null;
+          someca_reason: string | null;
+          someca_override: boolean;
           created_by: string | null;
           created_at: string;
         };
@@ -890,6 +894,10 @@ export interface Database {
           voided_at?: string | null;
           voided_by?: string | null;
           void_reason?: string | null;
+          project_id?: string | null;
+          someca_verdict?: "ok" | "not_eligible" | "ask_advisor" | "unsure" | null;
+          someca_reason?: string | null;
+          someca_override?: boolean;
           created_by?: string | null;
           created_at?: string;
         };
@@ -900,6 +908,48 @@ export interface Database {
         Row: { payback_id: string; expense_id: string; amount: number };
         Insert: { payback_id: string; expense_id: string; amount: number };
         Update: Partial<Database["public"]["Tables"]["finance_payback_allocations"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_projects: {
+        Row: { id: string; name: string; kind: "fundraiser" | "event" | "other"; event_date: string | null; closed: boolean; created_by: string | null; created_at: string };
+        Insert: { id?: string; name: string; kind?: "fundraiser" | "event" | "other"; event_date?: string | null; closed?: boolean; created_by?: string | null; created_at?: string };
+        Update: Partial<Database["public"]["Tables"]["finance_projects"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_receipts: {
+        Row: { id: string; entry_id: string; path: string; file_name: string; mime: string; size_bytes: number; uploaded_by: string | null; created_at: string };
+        Insert: { id?: string; entry_id: string; path: string; file_name: string; mime: string; size_bytes: number; uploaded_by?: string | null; created_at?: string };
+        Update: Partial<Database["public"]["Tables"]["finance_receipts"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_planned: {
+        Row: {
+          id: string;
+          description: string;
+          amount: number;
+          target_date: string | null;
+          pool: "unofficial" | "official" | null;
+          project_id: string | null;
+          category: string | null;
+          status: "planned" | "done" | "dropped";
+          converted_entry_id: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          description: string;
+          amount: number;
+          target_date?: string | null;
+          pool?: "unofficial" | "official" | null;
+          project_id?: string | null;
+          category?: string | null;
+          status?: "planned" | "done" | "dropped";
+          converted_entry_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["finance_planned"]["Insert"]>;
         Relationships: [];
       };
       finance_custody: {
