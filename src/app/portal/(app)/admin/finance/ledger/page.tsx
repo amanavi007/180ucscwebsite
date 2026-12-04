@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { currentHolder, getFinanceSnapshot } from "@/lib/data/finance";
+import { getQuarters } from "@/lib/data/quarters";
 import { computeOwed } from "@/lib/finance/owed";
 import { LedgerView } from "./ledger-view";
 
 export const metadata: Metadata = { title: "Finance Ledger" };
 
 export default async function FinanceLedgerPage() {
-  const { configs, entries, allocations, custody, people, projects, planned, receiptCounts } = await getFinanceSnapshot();
+  const [{ configs, entries, allocations, custody, people, projects, planned, receiptCounts }, quarters] = await Promise.all([getFinanceSnapshot(), getQuarters()]);
 
   const owedByExpense: Record<string, number> = {};
   for (const list of computeOwed(entries, allocations).values()) {
@@ -22,6 +23,7 @@ export default async function FinanceLedgerPage() {
   return (
     <LedgerView
       entries={entries}
+      quarters={quarters.map((q) => ({ id: q.id, name: q.name, start: q.start_date, end: q.end_date }))}
       people={people}
       owedByExpense={owedByExpense}
       settledByPayback={settledByPayback}

@@ -16,6 +16,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "finance.reconciled": "Reconciled a money pool",
   "finance.signed_off": "Signed off a reconciliation",
   "finance.budget_saved": "Saved a quarter budget",
+  "finance.categorized": "Auto-categorized ledger entries",
   "finance.pool_setup": "Set up a money pool",
   "finance.imported": "Imported finance history from the sheet",
   "member.bulk_created": "Created member account(s)",

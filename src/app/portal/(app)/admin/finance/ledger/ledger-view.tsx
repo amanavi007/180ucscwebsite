@@ -1,6 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { autoCategorizeEntries } from "@/actions/finance";
+import { guessCategory } from "@/lib/finance/categorize";
+import { groupEntries, type QuarterSpan } from "@/lib/finance/ledger-group";
 import { formatDateParts } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { filterEntries } from "@/lib/finance/ledger-filter";
@@ -16,6 +20,7 @@ import type { PlannedItem } from "@/lib/finance/planned";
 import { PoolChip } from "../pool-chip";
 import { EntryDialog } from "./entry-dialog";
 import { EntryPanel, TYPE_LABELS } from "./entry-panel";
+import { GroupPanel } from "./group-panel";
 import { ImportDialog } from "./import-dialog";
 
 const PAGE = 100;
@@ -36,6 +41,7 @@ const TYPE_FILTERS = [
 
 export function LedgerView({
   entries,
+  quarters,
   people,
   owedByExpense,
   settledByPayback,
@@ -46,6 +52,7 @@ export function LedgerView({
   receiptCounts,
 }: {
   entries: LedgerEntry[];
+  quarters: QuarterSpan[];
   people: { id: string; name: string; archived: boolean }[];
   /** Cents still owed, by fronted expense id. */
   owedByExpense: Record<string, number>;
@@ -66,6 +73,8 @@ export function LedgerView({
   const [showVoided, setShowVoided] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [groupKey, setGroupKey] = useState<string | null>(null);
+  const [categorizing, startCategorize] = useTransition();
 
   // ?filter=needs-pool is what the "needs attention" link uses.
   const pool = poolParam ?? (legacyFilter === "needs-pool" ? "needs-pool" : "all");
@@ -74,7 +83,13 @@ export function LedgerView({
   const names = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const personName = (id: string | null) => (id ? (names.get(id) ?? "Unknown") : null);
   const rows = useMemo(() => filterEntries(entries, { pool, type, q, showVoided }), [entries, pool, type, q, showVoided]);
+  const items = useMemo(() => groupEntries(rows, quarters), [rows, quarters]);
+  const openGroup = items.find((i) => i.kind === "group" && i.key === groupKey);
   const opened = entries.find((e) => e.id === openId) ?? null;
+  const uncategorized = useMemo(
+    () => entries.filter((e) => (!e.category || e.category === "Other") && guessCategory(`${e.description} ${e.counterparty_name ?? ""}`)).length,
+    [entries],
+  );
 
   return (
     <div className="space-y-6">
@@ -83,6 +98,21 @@ export function LedgerView({
         description="Every dollar in, out and moved, in one list."
         actions={
           <>
+            {uncategorized > 0 && (
+              <Button
+                variant="outline"
+                disabled={categorizing}
+                onClick={() =>
+                  startCategorize(async () => {
+                    const result = await autoCategorizeEntries();
+                    if (result.error) toast.error(result.error);
+                    else toast.success(`Categorized ${result.changed} ${result.changed === 1 ? "entry" : "entries"}.`);
+                  })
+                }
+              >
+                Auto-categorize {uncategorized}
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               Import from sheet
             </Button>
@@ -110,7 +140,7 @@ export function LedgerView({
         <ListSearch value={q} onChange={setQ} placeholder="Search the ledger" className="ml-auto w-56" />
       </div>
 
-      {rows.length === 0 ? (
+      {items.length === 0 ? (
         <p className="rounded-[22px] border bg-card px-6 py-10 text-center text-muted-foreground">
           {entries.length === 0 ? "Nothing here yet. Add an entry, or import the old spreadsheet." : "Nothing matches those filters."}
         </p>
@@ -128,7 +158,9 @@ export function LedgerView({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.slice(0, limit).map((e) => {
+              {items.slice(0, limit).map((item) => {
+                if (item.kind === "group") return <GroupRow key={item.key} group={item} onOpen={() => setGroupKey(item.key)} />;
+                const e = item.entry;
                 const parts = formatDateParts(e.date);
                 const sign = e.type === "income" ? "+" : e.type === "transfer" ? "" : "−";
                 const fronter = personName(e.fronted_by);
@@ -194,10 +226,10 @@ export function LedgerView({
         </div>
       )}
 
-      {rows.length > limit && (
+      {items.length > limit && (
         <div className="text-center">
           <Button variant="outline" onClick={() => setLimit((l) => l + PAGE)}>
-            Show {Math.min(PAGE, rows.length - limit)} more
+            Show {Math.min(PAGE, items.length - limit)} more
           </Button>
         </div>
       )}
@@ -215,6 +247,11 @@ export function LedgerView({
         unofficialHolderId={unofficialHolderId}
       />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} countsFrom={countsFrom} />
+      <GroupPanel
+        group={!openId && openGroup && openGroup.kind === "group" ? openGroup : null}
+        onClose={() => setGroupKey(null)}
+        onPick={setOpenId}
+      />
       <EntryPanel
         entry={opened}
         personName={personName}
@@ -224,5 +261,52 @@ export function LedgerView({
         onClose={() => setOpenId(null)}
       />
     </div>
+  );
+}
+
+type GroupItem = Extract<ReturnType<typeof groupEntries>[number], { kind: "group" }>;
+
+/** One ledger row standing in for a run of repeat entries (every jacket payment this quarter). */
+function GroupRow({ group, onOpen }: { group: GroupItem; onOpen: () => void }) {
+  const first = group.entries[0];
+  const sign = first.type === "income" ? "+" : "−";
+  const from = formatDateParts(group.firstDate);
+  const to = formatDateParts(group.lastDate);
+  const categories = [...new Set(group.entries.map((e) => e.category).filter(Boolean))];
+  const shown = group.people.slice(0, 3).join(", ");
+  return (
+    <TableRow className="cursor-pointer" onClick={onOpen}>
+      <TableCell className="whitespace-nowrap tabular-nums">
+        {from.month} {from.day}
+        {group.firstDate !== group.lastDate ? ` to ${to.month === from.month ? "" : `${to.month} `}${to.day}` : ""}
+      </TableCell>
+      <TableCell>
+        <button
+          type="button"
+          className="text-left font-semibold outline-none focus-visible:underline"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onOpen();
+          }}
+        >
+          {group.label} · {group.entries.length} {first.type === "income" ? "payments" : "entries"}
+        </button>
+        <p className="text-xs text-muted-foreground">
+          {group.quarterName}
+          {shown ? ` · ${shown}${group.people.length > 3 ? ` +${group.people.length - 3}` : ""}` : ""}
+        </p>
+      </TableCell>
+      <TableCell>{categories.length === 1 ? categories[0] : categories.length > 1 ? "Mixed" : ""}</TableCell>
+      <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
+        {sign}
+        {formatMoney(group.totalCents)}
+      </TableCell>
+      <TableCell>
+        <PoolChip pool={first.pool} />
+      </TableCell>
+      <TableCell>
+        <Badge variant="info">{group.entries.length} grouped</Badge>
+      </TableCell>
+    </TableRow>
   );
 }

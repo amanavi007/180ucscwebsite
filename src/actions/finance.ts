@@ -9,6 +9,8 @@ import { currentHolder, getFinanceSnapshot, SOMECA_RULES_KEY } from "@/lib/data/
 import { getOrgTodayDateString } from "@/lib/date";
 import { logAudit } from "@/lib/audit";
 import { isExec } from "@/lib/auth/roles";
+import { runInChunks } from "@/lib/paginate";
+import { guessCategory } from "@/lib/finance/categorize";
 import { computePoolBalance } from "@/lib/finance/balances";
 import { buildRoster, effectiveStatus, incomeFieldsFor, type CollectionKind } from "@/lib/finance/collections";
 import { toCents } from "@/lib/finance/money";
@@ -110,7 +112,8 @@ export async function createEntry(input: CreateEntryInput): Promise<ActionResult
       fronted_by: v.fronted_by,
       counterparty_name: v.counterparty_name?.trim() || null,
       method: (v.method as PayMethod | null) || null,
-      category: v.category || null,
+      // No category picked: guess one from the description rather than leaving it blank.
+      category: v.category || guessCategory(v.description) || null,
       description: v.description.trim(),
       project_id: input.project_id || null,
       someca_verdict: v.type === "expense" ? (input.someca?.verdict ?? null) : null,
@@ -843,4 +846,34 @@ export async function setupPool(input: { pool: Pool; opening_balance: number; co
   await logAudit(denied.profile.id, "finance.pool_setup", input.pool, `$${input.opening_balance.toFixed(2)} from ${input.counts_from}`);
   refresh();
   return {};
+}
+
+/**
+ * Gives every entry still marked "Other" (or blank) a category guessed from what it says it was for.
+ * Entries the guesser has no opinion on stay as they are. Returns how many changed.
+ */
+export async function autoCategorizeEntries(): Promise<ActionResult & { changed?: number }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+
+  const { entries } = await getFinanceSnapshot();
+  const byCategory = new Map<string, string[]>();
+  for (const e of entries) {
+    if (e.category && e.category !== "Other") continue;
+    const guess = guessCategory(`${e.description} ${e.counterparty_name ?? ""}`);
+    if (!guess) continue;
+    byCategory.set(guess, [...(byCategory.get(guess) ?? []), e.id]);
+  }
+
+  const supabase = await createClient();
+  let changed = 0;
+  for (const [category, ids] of byCategory) {
+    const failed = await runInChunks(ids, (chunk) => supabase.from("finance_entries").update({ category }).in("id", chunk));
+    if (failed) return { error: failed.message };
+    changed += ids.length;
+  }
+
+  await logAudit(denied.profile.id, "finance.categorized", "Ledger", `${changed} entries`);
+  refresh();
+  return { changed };
 }

@@ -1,4 +1,5 @@
 import { parseCsvText } from "@/lib/csv-parse";
+import { guessCategory } from "./categorize";
 import { fromCents, parseMoney } from "./money";
 import type { PayMethod } from "./types";
 
@@ -17,7 +18,7 @@ export interface ImportDraft {
   counterparty_name: string | null;
   description: string;
   method: Extract<PayMethod, "venmo" | "zelle"> | null;
-  category: "Other";
+  category: string;
 }
 
 export function parseSheet(csvText: string): SheetRow[] {
@@ -89,7 +90,7 @@ export function toDrafts(
       counterparty_name: r.who || null,
       description: r.details || r.who,
       method,
-      category: "Other",
+      category: guessCategory(`${r.details} ${r.who}`) ?? "Other",
     });
   });
   return { drafts, skipped };
