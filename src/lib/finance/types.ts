@@ -22,6 +22,7 @@ export interface LedgerEntry {
   category: string | null;
   description: string;
   voided_at: string | null;
+  void_reason?: string | null;
   created_at: string;
 }
 

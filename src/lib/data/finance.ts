@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllPages } from "@/lib/paginate";
+import { isNeedsPool } from "@/lib/finance/ledger-filter";
 import { computeOwed } from "@/lib/finance/owed";
 import type { Allocation, LedgerEntry, Pool, PoolConfig } from "@/lib/finance/types";
 
@@ -32,7 +33,7 @@ export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
       supabase
         .from("finance_entries")
         .select(
-          "id, date, type, pool, to_pool, amount, fronted_by, counterparty_member_id, counterparty_name, method, category, description, voided_at, created_at",
+          "id, date, type, pool, to_pool, amount, fronted_by, counterparty_member_id, counterparty_name, method, category, description, voided_at, void_reason, created_at",
         )
         .order("date", { ascending: false })
         .order("created_at", { ascending: false })
@@ -78,9 +79,7 @@ const OLD_OWED_DAYS = 14;
 /** Counts for the admin "needs attention" list. */
 export async function getFinanceAttentionCounts(): Promise<{ financeNeedsPool: number; financeOwedOld: number }> {
   const { entries, allocations } = await getFinanceSnapshot();
-  const financeNeedsPool = entries.filter(
-    (e) => !e.voided_at && e.pool === null && e.type !== "transfer" && e.fronted_by === null,
-  ).length;
+  const financeNeedsPool = entries.filter(isNeedsPool).length;
   const cutoff = new Date(Date.now() - OLD_OWED_DAYS * 86_400_000).toISOString().slice(0, 10);
   let financeOwedOld = 0;
   for (const list of computeOwed(entries, allocations).values()) {

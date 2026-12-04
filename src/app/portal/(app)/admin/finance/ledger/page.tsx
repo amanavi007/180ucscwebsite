@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { currentHolder, getFinanceSnapshot } from "@/lib/data/finance";
+import { computeOwed } from "@/lib/finance/owed";
+import { LedgerView } from "./ledger-view";
+
+export const metadata: Metadata = { title: "Finance Ledger" };
+
+export default async function FinanceLedgerPage() {
+  const { entries, allocations, custody, people } = await getFinanceSnapshot();
+
+  const owedByExpense: Record<string, number> = {};
+  for (const list of computeOwed(entries, allocations).values()) {
+    for (const o of list) owedByExpense[o.expense.id] = o.owedCents;
+  }
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const settledByPayback: Record<string, { description: string; amount: number }[]> = {};
+  for (const a of allocations) {
+    const expense = byId.get(a.expense_id);
+    (settledByPayback[a.payback_id] ??= []).push({ description: expense?.description ?? "An expense", amount: a.amount });
+  }
+
+  return (
+    <LedgerView
+      entries={entries}
+      people={people}
+      owedByExpense={owedByExpense}
+      settledByPayback={settledByPayback}
+      unofficialHolderId={currentHolder(custody, "unofficial")?.holder_id ?? null}
+    />
+  );
+}
