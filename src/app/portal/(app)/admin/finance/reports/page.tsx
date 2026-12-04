@@ -6,6 +6,7 @@ import { defaultQuarterId, resolveQuarterId } from "@/lib/admin-nav";
 import { getOrgTodayDateString } from "@/lib/date";
 import { computePoolBalance } from "@/lib/finance/balances";
 import { daysSinceReconciled } from "@/lib/finance/reconcile";
+import { getCloseChecklist } from "@/actions/finance";
 import { ReportsView } from "./reports-view";
 
 export const metadata: Metadata = { title: "Finance reports" };
@@ -15,6 +16,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const quarterId = resolveQuarterId(quarter, quarters, defaultQuarterId(quarters));
   const q = quarters.find((x) => x.id === quarterId) ?? null;
   const today = getOrgTodayDateString();
+  const checklist = q ? await getCloseChecklist(q.id) : null;
   const names = Object.fromEntries(snap.people.map((p) => [p.id, p.name]));
 
   const pools = (["unofficial", "official"] as const).map((pool) => {
@@ -39,6 +41,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       meId={me.id}
       today={today}
       quarter={q ? { id: q.id, name: q.name, start: q.start_date, end: q.end_date } : null}
+      checklist={checklist && "items" in checklist ? (checklist.items ?? null) : null}
+      closes={snap.closes.filter((c) => c.quarter_id === quarterId)}
       budgets={snap.budgets.filter((b) => b.quarter_id === quarterId).map((b) => ({ category: b.category, amount: b.amount }))}
     />
   );

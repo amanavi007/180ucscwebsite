@@ -17,6 +17,8 @@ import { PageHeader } from "@/components/page-header";
 import { UrlTabs } from "@/components/url-tabs";
 import { SimpleSelect } from "../simple-select";
 import { ReconcileDialog, SetupPoolDialog } from "./reconcile-dialog";
+import { CloseTab } from "./close-tab";
+import type { ChecklistItem, QuarterClose } from "@/lib/finance/close";
 
 interface PoolRow {
   pool: Pool;
@@ -36,6 +38,8 @@ export function ReportsView({
   today,
   quarter,
   budgets,
+  checklist,
+  closes,
 }: {
   pools: PoolRow[];
   reconciliations: Reconciliation[];
@@ -45,15 +49,18 @@ export function ReportsView({
   today: string;
   quarter: { id: string; name: string; start: string; end: string } | null;
   budgets: { category: string; amount: number }[];
+  checklist: ChecklistItem[] | null;
+  closes: QuarterClose[];
 }) {
   return (
     <div className="space-y-6">
-      <PageHeader title="Reports" description="Check the tracker against the real balance, see a month, and plan the quarter's budget." />
-      <UrlTabs values={["check", "report", "budgets"]} fallback="check">
+      <PageHeader title="Reports" description="Check the tracker against the real balance, see a month, plan the quarter's budget, and close the quarter." />
+      <UrlTabs values={["check", "report", "budgets", "close"]} fallback="check">
         <TabsList>
           <TabsTrigger value="check">Monthly check</TabsTrigger>
           <TabsTrigger value="report">Report</TabsTrigger>
           <TabsTrigger value="budgets">Budgets</TabsTrigger>
+          <TabsTrigger value="close">Close quarter</TabsTrigger>
         </TabsList>
         <TabsContent value="check" className="pt-4">
           <CheckTab pools={pools} reconciliations={reconciliations} names={names} meId={meId} today={today} />
@@ -63,6 +70,9 @@ export function ReportsView({
         </TabsContent>
         <TabsContent value="budgets" className="pt-4">
           <BudgetsTab entries={entries} quarter={quarter} budgets={budgets} />
+        </TabsContent>
+        <TabsContent value="close" className="pt-4">
+          <CloseTab quarter={quarter} checklist={checklist} closes={closes} names={names} />
         </TabsContent>
       </UrlTabs>
     </div>
