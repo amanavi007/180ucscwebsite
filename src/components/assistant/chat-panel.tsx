@@ -11,7 +11,7 @@ import { UsageRing } from "./usage-ring";
 import { cn } from "@/lib/utils";
 import { friendlyErrorResponse } from "@/lib/assistant/client-fetch";
 import { isReceiptFile } from "@/lib/finance/dropped-receipt";
-import { uploadReceiptFile } from "@/lib/finance/receipt-upload";
+import { deleteUploadedReceipts, uploadReceiptFile } from "@/lib/finance/receipt-upload";
 import { parseReceiptMarkers, receiptMessage, type ReceiptMarker } from "@/lib/assistant/receipt-marker";
 import { ProposalCard } from "./proposal-card";
 import { ToolCard } from "./tool-cards";
@@ -54,6 +54,19 @@ export function ChatPanel({
   const [attachError, setAttachError] = useState<string | null>(null);
   /** Receipts attached but not sent yet, so words can be added first. */
   const [pending, setPending] = useState<ReceiptMarker[]>([]);
+  const pendingRef = useRef(pending);
+  useEffect(() => {
+    pendingRef.current = pending;
+  }, [pending]);
+  // Leaving the chat with receipts still waiting next to the text box: delete them from storage.
+  useEffect(() => {
+    const abandon = () => void deleteUploadedReceipts(pendingRef.current.map((r) => r.path));
+    window.addEventListener("pagehide", abandon);
+    return () => {
+      window.removeEventListener("pagehide", abandon);
+      abandon();
+    };
+  }, []);
 
   const [transport] = useState(
     () =>
@@ -119,6 +132,8 @@ export function ChatPanel({
   function newChat() {
     thread.set(null);
     setMessages([]);
+    void deleteUploadedReceipts(pending.map((r) => r.path));
+    setPending([]);
   }
 
   const composer = (
@@ -198,7 +213,10 @@ export function ChatPanel({
               <Paperclip className="size-3 shrink-0" />
               <span className="truncate">{r.name}</span>
               {r.takenOn && <span className="shrink-0 text-muted-foreground">taken {r.takenOn}</span>}
-              <button type="button" aria-label={`Remove ${r.name}`} className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setPending((cur) => cur.filter((x) => x.path !== r.path))}>
+              <button type="button" aria-label={`Remove ${r.name}`} className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => {
+                  setPending((cur) => cur.filter((x) => x.path !== r.path));
+                  void deleteUploadedReceipts([r.path]);
+                }}>
                 <X className="size-3" />
               </button>
             </span>

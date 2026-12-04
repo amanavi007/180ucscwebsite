@@ -15,3 +15,13 @@ export async function uploadReceiptFile(file: File): Promise<ReceiptFileRef & { 
   if (error) throw new Error("Couldn't upload the receipt. Try again.");
   return { path, file_name: prepared.name, mime: prepared.mime, size_bytes: prepared.blob.size, taken_on };
 }
+
+/** Client-only: removes receipts that were uploaded but never sent, so abandoned attachments don't pile up. Best effort, never throws. */
+export async function deleteUploadedReceipts(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  try {
+    await createClient().storage.from("finance-receipts").remove(paths);
+  } catch {
+    /* an orphan is harmless; the next one is tried again */
+  }
+}
