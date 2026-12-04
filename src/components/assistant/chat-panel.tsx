@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { ArrowUp, Paperclip, Square, SquarePen } from "lucide-react";
+import { ArrowUp, Paperclip, Square, SquarePen, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MarkdownContent } from "@/components/markdown-content";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { friendlyErrorResponse } from "@/lib/assistant/client-fetch";
 import { isReceiptFile } from "@/lib/finance/dropped-receipt";
 import { uploadReceiptFile } from "@/lib/finance/receipt-upload";
-import { parseReceiptMarkers, receiptMessage } from "@/lib/assistant/receipt-marker";
+import { parseReceiptMarkers, receiptMessage, type ReceiptMarker } from "@/lib/assistant/receipt-marker";
 import { ProposalCard } from "./proposal-card";
 import { ToolCard } from "./tool-cards";
 
@@ -26,7 +26,7 @@ class ThreadHolder {
   }
 }
 
-type ProposalOutput = { status?: string; proposalId?: string; preview?: string; warning?: string };
+type ProposalOutput = { status?: string; proposalId?: string; preview?: string; warning?: string; editable?: Record<string, string> };
 
 export function ChatPanel({
   greeting,
@@ -52,6 +52,8 @@ export function ChatPanel({
   const [reading, setReading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
+  /** Receipts attached but not sent yet, so words can be added first. */
+  const [pending, setPending] = useState<ReceiptMarker[]>([]);
 
   const [transport] = useState(
     () =>
@@ -87,14 +89,15 @@ export function ChatPanel({
 
   function submit(text: string) {
     const t = text.trim();
-    if (!t || busy || t.length > MAX_CHARS) return;
-    sendMessage({ text: t });
+    if ((!t && pending.length === 0) || busy || t.length > MAX_CHARS) return;
+    sendMessage({ text: pending.length ? receiptMessage(pending, t) : t });
+    setPending([]);
     setInput("");
   }
 
-  /** A dropped, pasted or picked receipt: shrink and upload it, then ask the assistant to ledger it (you approve the card). */
-  async function sendReceipts(files: File[]) {
-    const picked = files.filter(isReceiptFile).slice(0, 5);
+  /** A dropped, pasted or picked receipt: shrink and upload it, then hold it next to the text box until Send (you approve the card after). */
+  async function attachReceipts(files: File[]) {
+    const picked = files.filter(isReceiptFile).slice(0, Math.max(0, 5 - pending.length));
     if (picked.length === 0 || busy || reading) return;
     setAttachError(null);
     setReading(true);
@@ -104,8 +107,8 @@ export function ChatPanel({
         const ref = await uploadReceiptFile(f);
         uploaded.push({ path: ref.path, name: ref.file_name, size: ref.size_bytes, takenOn: ref.taken_on ?? undefined });
       }
-      sendMessage({ text: receiptMessage(uploaded, input) });
-      setInput("");
+      setPending((cur) => [...cur, ...uploaded].slice(0, 5));
+      inputRef.current?.focus();
     } catch (e) {
       setAttachError(e instanceof Error ? e.message : "Couldn't upload that receipt.");
     } finally {
@@ -146,9 +149,9 @@ export function ChatPanel({
             const files = [...e.clipboardData.files].filter(isReceiptFile);
             if (files.length === 0) return;
             e.preventDefault();
-            void sendReceipts(files);
+            void attachReceipts(files);
           }}
-          placeholder={started ? "Reply..." : "Ask anything, or drop a receipt..."}
+          placeholder={pending.length ? "Add a note, or just send..." : started ? "Reply..." : "Ask anything, or drop a receipt..."}
           rows={1}
           className={cn(
             "max-h-40 resize-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent",
@@ -162,7 +165,7 @@ export function ChatPanel({
           multiple
           hidden
           onChange={(e) => {
-            void sendReceipts([...(e.target.files ?? [])]);
+            void attachReceipts([...(e.target.files ?? [])]);
             e.target.value = "";
           }}
         />
@@ -183,11 +186,25 @@ export function ChatPanel({
             <Square className="size-4" />
           </Button>
         ) : (
-          <Button type="submit" size="icon" className="rounded-full" disabled={!input.trim() || tooLong} aria-label="Send">
+          <Button type="submit" size="icon" className="rounded-full" disabled={(!input.trim() && pending.length === 0) || tooLong} aria-label="Send">
             <ArrowUp className="size-4" />
           </Button>
         )}
       </div>
+      {pending.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2 px-1">
+          {pending.map((r) => (
+            <span key={r.path} className="inline-flex max-w-full items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs">
+              <Paperclip className="size-3 shrink-0" />
+              <span className="truncate">{r.name}</span>
+              {r.takenOn && <span className="shrink-0 text-muted-foreground">taken {r.takenOn}</span>}
+              <button type="button" aria-label={`Remove ${r.name}`} className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setPending((cur) => cur.filter((x) => x.path !== r.path))}>
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       {(reading || attachError) && (
         <p className={cn("mt-1 px-4 text-xs", attachError ? "text-destructive" : "text-muted-foreground")}>
           {attachError ?? "Uploading the receipt..."}
@@ -220,14 +237,14 @@ export function ChatPanel({
         if (!files.some(isReceiptFile)) return;
         e.preventDefault();
         e.stopPropagation();
-        void sendReceipts(files);
+        void attachReceipts(files);
       }}
     >
       {dragOver && (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-3xl border-2 border-dashed border-foreground bg-background/85 text-center">
           <div>
             <p className="font-semibold">Drop the receipt</p>
-            <p className="text-sm text-muted-foreground">I&apos;ll read it and put it in the ledger for you to approve.</p>
+            <p className="text-sm text-muted-foreground">Add a note if you like, then send.</p>
           </div>
         </div>
       )}
@@ -314,7 +331,7 @@ export function ChatPanel({
                         if (toolName.startsWith("propose_")) {
                           const out = toolPart.output as ProposalOutput;
                           if (out.status === "awaiting_user_approval" && out.proposalId && out.preview) {
-                            return <ProposalCard key={i} proposalId={out.proposalId} preview={out.preview} warning={out.warning} />;
+                            return <ProposalCard key={i} proposalId={out.proposalId} preview={out.preview} warning={out.warning} editable={out.editable} />;
                           }
                           return null;
                         }

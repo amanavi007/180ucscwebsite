@@ -2,6 +2,8 @@ import { z } from "zod";
 
 /** Pure definition of an assistant write: what it accepts, who may ask, how it reads on the approve card. */
 export interface ProposalAction<A = unknown> {
+  /** Text fields the person may fix on the approval card before approving (e.g. date, description). */
+  editable?: string[];
   requiresExec: boolean;
   /** Present for irreversible or far-reaching actions: the card then asks "are you sure?" with this text. */
   warning?: string;

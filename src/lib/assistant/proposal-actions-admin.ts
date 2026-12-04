@@ -17,10 +17,10 @@ const notRegistered = (name: string) => async () => {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Def<A> = { schema: z.ZodType<A, any>; preview: (a: A) => string; requiresExec?: boolean; warning?: string };
+type Def<A> = { schema: z.ZodType<A, any>; preview: (a: A) => string; requiresExec?: boolean; warning?: string; editable?: string[] };
 /** Compact definition helper: the executor is wired later in tools/write-tools-admin.ts. */
 function def<A>(name: string, d: Def<A>): ProposalAction<A> {
-  return { requiresExec: d.requiresExec ?? true, warning: d.warning, schema: d.schema, preview: d.preview, execute: notRegistered(name) };
+  return { requiresExec: d.requiresExec ?? true, warning: d.warning, editable: d.editable, schema: d.schema, preview: d.preview, execute: notRegistered(name) };
 }
 
 export const adminSchemas = {
@@ -226,10 +226,11 @@ export const ADMIN_ACTIONS: Record<string, ProposalAction<any>> = {
   add_receipt_entry: def("add_receipt_entry", {
     schema: S.receiptEntry,
     preview: (a) =>
-      `Log from receipt: ${a.date} · Spent $${a.amount.toFixed(2)} · ${a.description}${a.who ? ` (${a.who})` : ""}${
+      `Log from receipt: ${a.date} · Spent $${a.amount.toFixed(2)} · ${a.description}${a.who && !a.description.toLowerCase().includes(a.who.toLowerCase()) ? ` · ${a.who}` : ""}${
         a.paidByName ? ` · ${a.paidByName} paid, owed back` : ` · ${a.pool === "official" ? "Official" : "Unofficial"}`
       } · receipt attached`,
     warning: "Check the amount against the receipt. It can't be edited later, only voided.",
+    editable: ["date", "description"],
   }),
   create_wiki_page: def("create_wiki_page", {
     schema: S.createWikiPage,

@@ -29,7 +29,7 @@ export async function createProposal(
   threadId: string | null,
   toolName: string,
   rawArgs: unknown,
-): Promise<{ ok: true; proposalId: string; preview: string; warning?: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; proposalId: string; preview: string; warning?: string; editable?: Record<string, string> } | { ok: false; error: string }> {
   const action = lookupAction(toolName);
   if (!action) return { ok: false, error: "That action isn't available." };
   if (action.requiresExec && !isExec(actor.role)) return { ok: false, error: "Only execs can do that." };
@@ -37,7 +37,13 @@ export async function createProposal(
   if (!parsed.success) return { ok: false, error: "Those details aren't valid." };
   const preview = action.preview(parsed.data);
   const { id } = await store.insert({ userId: actor.id, threadId, tool: toolName, args: parsed.data, preview });
-  return { ok: true, proposalId: id, preview, ...(action.warning ? { warning: action.warning } : {}) };
+  const data = parsed.data as Record<string, unknown>;
+  const editable = Object.fromEntries((action.editable ?? []).filter((k) => typeof data[k] === "string").map((k) => [k, data[k] as string]));
+  return {
+    ok: true, proposalId: id, preview,
+    ...(action.warning ? { warning: action.warning } : {}),
+    ...(Object.keys(editable).length ? { editable } : {}),
+  };
 }
 
 export async function approveProposal(
@@ -45,6 +51,7 @@ export async function approveProposal(
   actor: Actor,
   id: string,
   now: Date,
+  edits?: Record<string, string>,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const claimed = await store.claim(id, actor.id, now.toISOString());
   if (!claimed) return { ok: false, error: "This proposal is no longer available (expired, already handled, or not yours)." };
@@ -58,10 +65,13 @@ export async function approveProposal(
     await store.markFailed(id, "no longer permitted");
     return { ok: false, error: "You no longer have permission to do that." };
   }
-  const parsed = action.schema.safeParse(claimed.args);
+  // Only the fields the action marks editable can be changed here; everything else stays as proposed.
+  const allowed = new Set(action.editable ?? []);
+  const fixes = Object.fromEntries(Object.entries(edits ?? {}).filter(([k, v]) => allowed.has(k) && typeof v === "string"));
+  const parsed = action.schema.safeParse({ ...(claimed.args as object), ...fixes });
   if (!parsed.success) {
     await store.markFailed(id, "invalid stored args");
-    return { ok: false, error: "Those details aren't valid." };
+    return { ok: false, error: Object.keys(fixes).length ? "Check the date (YYYY-MM-DD) and description." : "Those details aren't valid." };
   }
   try {
     await action.execute(parsed.data, { userId: actor.id });

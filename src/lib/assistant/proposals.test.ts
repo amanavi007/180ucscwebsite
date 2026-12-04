@@ -109,3 +109,30 @@ describe("rejectProposal", () => {
     expect((await rejectProposal(store, exec, c.proposalId)).ok).toBe(false);
   });
 });
+
+describe("fixing a proposal's editable fields on approve", () => {
+  const receipt = {
+    receipt: { path: "0b2f6c1e-1111-4222-8333-444455556666/aaaaaaaa-1111-4222-8333-444455556666.jpg", file_name: "r.jpg", mime: "image/jpeg", size_bytes: 10 },
+    date: "2026-12-04",
+    amount: 32.76,
+    description: "Snacks",
+  };
+  it("offers date and description, and runs with the corrected values", async () => {
+    const { store } = memoryStore();
+    let ran: { date?: string; description?: string; amount?: number } = {};
+    PROPOSAL_ACTIONS.add_receipt_entry.execute = async (a) => { ran = a as typeof ran; };
+    const c = await createProposal(store, exec, null, "add_receipt_entry", receipt);
+    if (!c.ok) throw new Error("expected ok");
+    expect(c.editable).toEqual({ date: "2026-12-04", description: "Snacks" });
+    const r = await approveProposal(store, exec, c.proposalId, new Date(), { date: "2026-10-02", description: "Club snacks", amount: "1" });
+    expect(r.ok).toBe(true);
+    expect(ran).toMatchObject({ date: "2026-10-02", description: "Club snacks", amount: 32.76 }); // amount is never editable
+  });
+  it("refuses a malformed date", async () => {
+    const { store } = memoryStore();
+    PROPOSAL_ACTIONS.add_receipt_entry.execute = async () => {};
+    const c = await createProposal(store, exec, null, "add_receipt_entry", receipt);
+    if (!c.ok) throw new Error("expected ok");
+    expect((await approveProposal(store, exec, c.proposalId, new Date(), { date: "10/02" })).ok).toBe(false);
+  });
+});

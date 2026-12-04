@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
 
 registerExecutors();
 
-const bodySchema = z.object({ id: z.string().uuid(), decision: z.enum(["approve", "reject"]) });
+const bodySchema = z.object({ id: z.string().uuid(), decision: z.enum(["approve", "reject"]),
+  edits: z.record(z.string(), z.string().max(200)).optional(),
+});
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return Response.json({ ok: false, error: "Forbidden." }, { status: 403 });
@@ -29,5 +31,5 @@ export async function POST(request: Request) {
     const r = await rejectProposal(store, actor, parsed.data.id);
     return Response.json(r.ok ? { ok: true } : { ok: false, error: "This proposal can't be rejected." });
   }
-  return Response.json(await approveProposal(store, actor, parsed.data.id, new Date()));
+  return Response.json(await approveProposal(store, actor, parsed.data.id, new Date(), parsed.data.edits));
 }

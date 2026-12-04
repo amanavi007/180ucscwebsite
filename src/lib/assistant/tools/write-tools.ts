@@ -123,7 +123,7 @@ export function buildWriteTools(actor: Actor, threadId: string | null, store: Pr
   const propose = async (name: string, args: unknown) => {
     const r = await createProposal(store, actor, threadId, name, args);
     return r.ok
-      ? { status: "awaiting_user_approval", proposalId: r.proposalId, preview: r.preview, ...(r.warning ? { warning: r.warning } : {}) }
+      ? { status: "awaiting_user_approval", proposalId: r.proposalId, preview: r.preview, ...(r.warning ? { warning: r.warning } : {}), ...(r.editable ? { editable: r.editable } : {}) }
       : refused(r.error);
   };
   const NOTE = " This does NOT change anything: the user must approve a card first.";
