@@ -16,6 +16,7 @@ import type { ImportDraft } from "@/lib/finance/sheet-import";
 import { extractReceipt, receiptModelSchema, type ReceiptDraft } from "@/lib/finance/receipt";
 import {
   buildEligibilityPrompt,
+  DEFAULT_SOMECA_RULES,
   eligibilityModelSchema,
   normalizeEligibility,
   type Eligibility,
@@ -477,7 +478,9 @@ export async function checkEligibilityAction(input: {
   const model = buildModel();
   if (!model) return { error: "The SOMeCA check isn't set up (no AI key)." };
 
-  const { rules } = await getFinanceSnapshot();
+  const supabase = await createClient();
+  const { data: saved } = await supabase.from("org_settings").select("value").eq("key", SOMECA_RULES_KEY).maybeSingle();
+  const rules = saved?.value?.trim() ? saved.value : DEFAULT_SOMECA_RULES;
   try {
     const { output } = await generateText({
       model,
