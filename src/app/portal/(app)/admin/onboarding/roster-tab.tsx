@@ -8,6 +8,8 @@ import {
   removeOnboardingJc,
   removeOnboardingJcs,
   restoreOnboardingJc,
+  sendJcWelcomeEmails,
+  sendWelcomePreview,
   setJcChapterEmail,
 } from "@/actions/jc-onboarding";
 import type { OnboardingData } from "@/lib/data/onboarding";
@@ -189,6 +191,37 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
     });
   }
 
+  async function welcomeSelected() {
+    const picked = rows.filter((r) => selected.has(r.jc.id) && r.jc.promotedAt);
+    if (picked.length === 0) {
+      toast.error("Make them consultants first, then send the welcome email.");
+      return;
+    }
+    const again = picked.filter((r) => r.jc.welcomedAt).length;
+    const ok = await confirm({
+      title: `Email ${picked.length} ${picked.length === 1 ? "consultant" : "consultants"}?`,
+      description: `Sends their 180DC email, temporary password and a walkthrough for the public profile${again ? ` (${again} already got it and will get it again)` : ""}. It goes to their personal email on the roster.`,
+      confirmLabel: "Send welcome email",
+    });
+    if (!ok) return;
+    startTransition(async () => {
+      const result = await sendJcWelcomeEmails(picked.map((r) => r.jc.id));
+      if (result.error) toast.error(result.error);
+      else {
+        if (result.sent) toast.success(`Welcome email sent to ${result.sent}.`);
+        if (result.failed?.length) toast.error(result.failed.slice(0, 3).map((f) => `${f.name}: ${f.message}`).join(" "));
+      }
+    });
+  }
+
+  function sendPreview() {
+    startTransition(async () => {
+      const result = await sendWelcomePreview();
+      if (result.error) toast.error(result.error);
+      else toast.success("Preview sent to your email.");
+    });
+  }
+
   function toggle(id: string) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -216,7 +249,10 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
     <div className="space-y-6">
       {dialog}
       <PasteEmailsDialog quarterId={quarterId} open={pasteOpen} onOpenChange={setPasteOpen} />
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" size="sm" disabled={pending} onClick={sendPreview}>
+          Email me a preview
+        </Button>
         <Button variant="outline" size="sm" onClick={() => setPasteOpen(true)}>
           Paste 180DC emails
         </Button>
@@ -230,6 +266,9 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
             </Button>
             <Button size="sm" disabled={pending} onClick={promoteSelected}>
               Make consultants
+            </Button>
+            <Button variant="outline" size="sm" disabled={pending} onClick={welcomeSelected}>
+              Send welcome email
             </Button>
             <Button variant="outline" size="sm" disabled={pending} onClick={removeSelected}>
               Remove selected
@@ -281,7 +320,7 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
                 <TableCell>
                   {jc.promotedAt ? (
                     <div className="flex flex-col items-start gap-0.5">
-                      <Badge variant="ok">Consultant</Badge>
+                      <Badge variant="ok">{jc.welcomedAt ? "Consultant · emailed" : "Consultant"}</Badge>
                       <span className="text-[13px] text-muted-foreground">{jc.chapterEmail}</span>
                     </div>
                   ) : (

@@ -14,6 +14,9 @@ import { combinedTotal, meetsCutoff } from "@/lib/recruit";
 import { getActiveQuarter } from "@/lib/data/quarters";
 import { bulkCreateMembers } from "@/actions/members";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getDefaultBulkPassword } from "@/lib/data/org-settings";
+import { sendEmail } from "@/lib/email/send";
+import { buildConsultantWelcomeEmail } from "@/lib/email/consultant-welcome";
 import type { OnboardingMark } from "@/lib/supabase/database.types";
 
 export interface ActionResult {
@@ -531,4 +534,72 @@ export async function makeJcsConsultants(
   revalidatePath(PATH);
   revalidatePath("/portal/admin");
   return { created, linked, failed };
+}
+
+
+/** Email the welcome (login + profile walkthrough) to JCs who are now consultants. Goes to their personal email when we have it. */
+export async function sendJcWelcomeEmails(
+  ids: string[],
+): Promise<ActionResult & { sent?: number; failed?: { name: string; message: string }[] }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (ids.length === 0) return { error: "Select at least one JC." };
+  const password = await getDefaultBulkPassword();
+  if (!password) return { error: "Set a default password in Admin > Settings first." };
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!siteUrl) return { error: "NEXT_PUBLIC_SITE_URL is not set." };
+
+  const supabase = await createClient();
+  const { data: jcs, error: readError } = await supabase
+    .from("onboarding_jcs")
+    .select("id, name, email, chapter_email, promoted_at")
+    .in("id", ids) // in-ok: one onboarding cohort of junior consultants
+    .is("removed_at", null);
+  if (readError) return { error: readError.message };
+
+  const failed: { name: string; message: string }[] = [];
+  let sent = 0;
+  for (const j of jcs) {
+    if (!j.promoted_at || !j.chapter_email) {
+      failed.push({ name: j.name, message: "Make them a consultant first." });
+      continue;
+    }
+    const content = buildConsultantWelcomeEmail({
+      firstName: j.name.split(" ")[0],
+      chapterEmail: j.chapter_email,
+      password,
+      siteUrl,
+    });
+    try {
+      await sendEmail({ to: j.email ?? j.chapter_email, ...content });
+      await supabase.from("onboarding_jcs").update({ welcomed_at: new Date().toISOString() }).eq("id", j.id);
+      sent++;
+    } catch (err) {
+      failed.push({ name: j.name, message: err instanceof Error ? err.message : "Send failed." });
+    }
+  }
+  if (sent > 0) await logAudit(denied.profile.id, "onboarding.welcome_emails_sent", undefined, `${sent} JC(s)`);
+  revalidatePath(PATH);
+  return { sent, failed };
+}
+
+/** Sends the welcome email to the signed-in exec with sample details, so they can see exactly what JCs get. */
+export async function sendWelcomePreview(): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const password = await getDefaultBulkPassword();
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!password || !siteUrl) return { error: "Set a default password and NEXT_PUBLIC_SITE_URL first." };
+  const content = buildConsultantWelcomeEmail({
+    firstName: denied.profile.name.split(" ")[0],
+    chapterEmail: "first.last@180dc.org",
+    password,
+    siteUrl,
+  });
+  try {
+    await sendEmail({ to: denied.profile.email, ...content, subject: `[Preview] ${content.subject}` });
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Send failed." };
+  }
+  return {};
 }
