@@ -125,6 +125,25 @@ export const adminSchemas = {
   createPlan: z.object({ quarterId: id, name: label }),
   planRef: z.object({ planId: id, name: label }),
   threshold: z.object({ percent: z.number().int().min(0).max(100) }),
+  ledgerEntries: z.object({
+    entries: z
+      .array(
+        z.object({
+          date,
+          type: z.enum(["income", "expense"]),
+          amount: z.number().positive().max(100000),
+          description: text(200).min(1),
+          who: text(120).nullable().optional(),
+          category: text(40).nullable().optional(),
+          method: z.enum(["venmo", "zelle", "cash", "other"]).nullable().optional(),
+          pool: z.enum(["unofficial", "official"]).nullable().optional(),
+          paidById: id.nullable().optional(),
+          paidByName: label.nullable().optional(),
+        }),
+      )
+      .min(1)
+      .max(40),
+  }),
 };
 
 const S = adminSchemas;
@@ -172,6 +191,20 @@ export const ADMIN_ACTIONS: Record<string, ProposalAction<any>> = {
     schema: S.deleteQuickLink,
     preview: (a) => `Delete quick link "${a.title}"`,
     warning: "The link is removed for everyone.",
+  }),
+  add_ledger_entries: def("add_ledger_entries", {
+    schema: S.ledgerEntries,
+    preview: (a) =>
+      [
+        `Add ${a.entries.length} ${a.entries.length === 1 ? "entry" : "entries"} to the finance ledger:`,
+        ...a.entries.map(
+          (e) =>
+            `${e.date} · ${e.type === "income" ? "Received" : "Spent"} $${e.amount.toFixed(2)} · ${e.description}${e.who ? ` (${e.who})` : ""}${
+              e.paidByName ? ` · ${e.paidByName} paid, owed back` : ` · ${e.pool === "official" ? "Official" : "Unofficial"}`
+            }`,
+        ),
+      ].join("\n"),
+    warning: "All of them are saved together. Check the pool and amounts; an entry's amount can't be edited later, only voided.",
   }),
   create_wiki_page: def("create_wiki_page", {
     schema: S.createWikiPage,

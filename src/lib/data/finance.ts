@@ -210,3 +210,11 @@ function countAttentionInCode(snap: FinanceSnapshot, today: string): AttentionCo
   }
   return { financeNeedsPool, financeOwedOld, financeStale, financeUnsigned, financeUnpaid };
 }
+
+/** Pools whose newest check no longer matches what the ledger adds up to as of that check's date. Empty when all is well. */
+export async function getLedgerDrift() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("finance_ledger_drift");
+  if (error || !data) return [];
+  return data.map((d) => ({ pool: d.pool, as_of: d.as_of, recorded: Number(d.recorded), now_computed: Number(d.now_computed) }));
+}

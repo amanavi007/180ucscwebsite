@@ -3,7 +3,7 @@ import { isNeedsPool } from "./ledger-filter";
 import { collectionStats, type CollectionItem } from "./collections";
 import { computeOwed } from "./owed";
 import { daysSinceReconciled, type Reconciliation } from "./reconcile";
-import { POOL_LABELS, type Allocation, type LedgerEntry, type PoolConfig } from "./types";
+import { POOL_LABELS, type Allocation, type LedgerEntry, type Pool, type PoolConfig } from "./types";
 import type { PlannedItem } from "./planned";
 
 export interface TodoItem {
@@ -27,6 +27,8 @@ export interface TodoInput {
   planned: PlannedItem[];
   receiptCounts: Record<string, number>;
   people: { id: string; name: string }[];
+  /** Pools whose newest check no longer matches the ledger (something dated before it changed). From finance_ledger_drift(). */
+  drift?: { pool: Pool; as_of: string; recorded: number; now_computed: number }[];
 }
 
 const BASE = "/portal/admin/finance";
@@ -42,6 +44,17 @@ export function buildTodo(input: TodoInput): TodoItem[] {
   const out: TodoItem[] = [];
   const { entries, today } = input;
   const names = new Map(input.people.map((p) => [p.id, p.name]));
+
+  for (const d of input.drift ?? []) {
+    out.push({
+      key: `drift-${d.pool}`,
+      title: `${POOL_LABELS[d.pool]} no longer matches its ${d.as_of} check`,
+      detail: `The check recorded ${formatMoney(Math.round(d.recorded * 100))}, but the ledger now adds up to ${formatMoney(Math.round(d.now_computed * 100))} as of that day. Something dated before it was changed.`,
+      href: `${BASE}/reports`,
+      tone: "bad",
+      action: "Record a new check",
+    });
+  }
 
   const owed = [...computeOwed(entries, input.allocations)].map(([id, list]) => ({
     name: names.get(id) ?? "Someone",

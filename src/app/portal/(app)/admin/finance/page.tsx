@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getFinanceSnapshot } from "@/lib/data/finance";
+import { getFinanceSnapshot, getLedgerDrift } from "@/lib/data/finance";
 import { computePoolBalance, computeUnassignedIncome, computeUnassignedSpend } from "@/lib/finance/balances";
 import { computeOwed } from "@/lib/finance/owed";
 import { daysSinceReconciled } from "@/lib/finance/reconcile";
@@ -17,8 +17,8 @@ import { RulesPanel } from "./rules-panel";
 export const metadata: Metadata = { title: "Finance" };
 
 export default async function FinanceOverviewPage() {
-  const { configs, entries, allocations, custody, people, projects, planned, rules, reconciliations, collections, collectionItems, receiptCounts } = await getFinanceSnapshot();
-  const todo = buildTodo({ today: getOrgTodayDateString(), entries, allocations, configs, reconciliations, collections, collectionItems, planned, receiptCounts, people });
+  const [{ configs, entries, allocations, custody, people, projects, planned, rules, reconciliations, collections, collectionItems, receiptCounts }, drift] = await Promise.all([getFinanceSnapshot(), getLedgerDrift()]);
+  const todo = buildTodo({ today: getOrgTodayDateString(), entries, allocations, configs, reconciliations, collections, collectionItems, planned, receiptCounts, people, drift });
 
   const unofficialConfig = configs.find((c) => c.pool === "unofficial");
   const officialConfig = configs.find((c) => c.pool === "official");

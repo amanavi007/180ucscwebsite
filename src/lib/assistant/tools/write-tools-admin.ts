@@ -32,9 +32,11 @@ import {
   publishAllClientMeetingSlotsAction,
   setClientMeetingBookingOpenAction,
 } from "@/actions/client-meeting";
+import { addLedgerEntries } from "@/actions/finance";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { getOrgTodayDateString } from "@/lib/date";
 import { UserFacingError, PROPOSAL_ACTIONS, type Actor } from "../proposals";
+import { adminSchemas } from "../proposal-actions-admin";
 import { findPerson, findProject, type Lookup } from "./lookup";
 import { resolveByName } from "./resolve";
 import type { ToolDeps } from "./types";
@@ -73,6 +75,23 @@ export function registerAdminExecutors() {
       }),
     );
   A.delete_project.execute = async (a) => check(await deleteProject(a.projectId));
+  A.add_ledger_entries.execute = async (a) =>
+    check(
+      await addLedgerEntries(
+        a.entries.map((e: z.infer<typeof adminSchemas.ledgerEntries>["entries"][number]) => ({
+          date: e.date,
+          type: e.type,
+          amount: e.amount,
+          description: e.description,
+          who: e.who ?? null,
+          category: e.category ?? null,
+          method: e.method ?? null,
+          pool: e.pool ?? null,
+          paid_by_id: e.paidById ?? null,
+        })),
+        "assistant",
+      ),
+    );
   A.set_project_health.execute = async (a) => check(await setHealthOverride(a.projectId, a.health));
   A.submit_attendance.execute = async (a) =>
     check(
@@ -163,6 +182,56 @@ export function buildAdminWriteTools(_actor: Actor, deps: ToolDeps, propose: Pro
   const NO_Q = refused("There is no active quarter yet.");
 
   return {
+    propose_ledger_entries: tool({
+      description: `Propose adding finance ledger entries from text the user pasted or typed (receipts, Venmo/Zelle messages, a list of purchases). Split the text into one entry per payment. type: income = the club received money, expense = the club or a member spent it. date as YYYY-MM-DD (omit if not stated; today is used). who = the other person or business. paid_by = a member's name only when they paid out of pocket and are owed back. pool defaults to unofficial (Venmo/Zelle money); use official only if the text says SOMeCA/school account. Never invent amounts: leave an entry out and say so if its amount is unclear. Up to 40 per call. Exec only.${note}`,
+      inputSchema: z.object({
+        entries: z
+          .array(
+            z.object({
+              date: z.string().optional().describe(ISO),
+              type: z.enum(["income", "expense"]),
+              amount: z.number().positive(),
+              description: z.string().describe("Short plain phrase, e.g. 'Pizza for the kickoff'"),
+              who: z.string().optional(),
+              category: z.string().optional().describe("Food, Supplies, Merch, Printing, Fundraiser, Donation, ... only if obvious"),
+              method: z.enum(["venmo", "zelle", "cash", "other"]).optional(),
+              pool: z.enum(["unofficial", "official"]).optional(),
+              paid_by: z.string().optional().describe("Member name who paid out of pocket"),
+            }),
+          )
+          .min(1)
+          .max(40),
+      }),
+      execute: async ({ entries }) => {
+        const q = await quarter();
+        const people = q ? await data.directory(q.id) : [];
+        const today = getOrgTodayDateString();
+        const rows = [];
+        for (const e of entries) {
+          let paidById: string | null = null;
+          let paidByName: string | null = null;
+          if (e.paid_by) {
+            const p = pick(e.paid_by, people, (x) => x.name, "member");
+            if (!p.ok) return refused(p.reason);
+            paidById = p.item.id;
+            paidByName = p.item.name;
+          }
+          rows.push({
+            date: e.date ?? today,
+            type: e.type,
+            amount: Math.round(e.amount * 100) / 100,
+            description: e.description,
+            who: e.who ?? null,
+            category: e.category ?? null,
+            method: e.method ?? null,
+            pool: e.pool ?? null,
+            paidById,
+            paidByName,
+          });
+        }
+        return propose("add_ledger_entries", { entries: rows });
+      },
+    }),
     propose_task_delete: tool({
       description: `Propose deleting a task.${note}`,
       inputSchema: z.object({ task: z.string(), project: z.string().optional() }),

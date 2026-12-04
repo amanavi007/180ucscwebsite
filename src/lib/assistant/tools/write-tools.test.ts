@@ -13,6 +13,7 @@ vi.mock("@/lib/audit", () => ({ logAudit: async () => {} }));
 vi.mock("@/actions/calendar", () => ({ createOrgEvent: rec("createOrgEvent"), updateOrgEvent: rec("updateOrgEvent"), deleteOrgEvent: rec("deleteOrgEvent") }));
 vi.mock("@/actions/team-profiles", () => ({ approveAll: rec("approveAll") }));
 vi.mock("@/actions/attendance", () => ({ submitAttendance: rec("submitAttendance") }));
+vi.mock("@/actions/finance", () => ({ addLedgerEntries: rec("addLedgerEntries") }));
 vi.mock("@/actions/wiki", () => ({ createWikiPage: rec("createWikiPage"), updateWikiPage: rec("updateWikiPage"), deleteWikiPage: rec("deleteWikiPage") }));
 vi.mock("@/actions/members", () => ({ archiveMember: rec("archiveMember"), bulkCreateMembers: async () => ({ results: [{ status: "created" }] }), resetMemberPassword: rec("resetMemberPassword"), restoreMember: rec("restoreMember"), updateMemberRole: rec("updateMemberRole") }));
 vi.mock("@/actions/recruit", () => ({ addApplicantAction: rec("addApplicantAction"), awardPointsAction: rec("awardPointsAction"), createEventAction: rec("createEventAction"), voidPointsAction: rec("voidPointsAction") }));
@@ -216,6 +217,29 @@ describe("admin tools", () => {
     expect(inserted[0].args).toMatchObject({ pageId: "w1", body: "Old body\n\nMore." });
     await approveProposal(store, { id: "u1", role: "president" }, r.proposalId as string, new Date());
     expect(calls[0][0]).toBe("updateWikiPage");
+  });
+  it("proposes ledger entries from pasted text, defaulting the date and resolving who paid", async () => {
+    const { tools, store, inserted } = setup("president");
+    const r = await tools.propose_ledger_entries.execute({
+      entries: [
+        { type: "expense", amount: 42.5, description: "Pizza", paid_by: "priya" },
+        { type: "income", amount: 20, description: "Dues", who: "Jo Park", date: "2026-11-02", method: "venmo" },
+      ],
+    });
+    expect(r.status).toBe("awaiting_user_approval");
+    const rows = (inserted[0].args as { entries: Record<string, unknown>[] }).entries;
+    expect(rows[0]).toMatchObject({ paidById: "u2", paidByName: "Priya Patel", amount: 42.5 });
+    expect(rows[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(rows[1]).toMatchObject({ date: "2026-11-02", type: "income", paidById: null });
+    expect(inserted[0].preview).toContain("Add 2 entries");
+    await approveProposal(store, { id: "u1", role: "president" }, r.proposalId as string, new Date());
+    expect(calls[0][0]).toBe("addLedgerEntries");
+    expect((calls[0][1] as unknown[])[1]).toBe("assistant");
+  });
+  it("refuses a pasted entry whose payer is ambiguous instead of guessing", async () => {
+    const { tools } = setup("president");
+    const r = await tools.propose_ledger_entries.execute({ entries: [{ type: "expense", amount: 10, description: "Snacks", paid_by: "sam" }] });
+    expect(r).toMatchObject({ status: "refused" });
   });
   it("maps a typed role to the role key", async () => {
     const { tools, inserted } = setup("president");

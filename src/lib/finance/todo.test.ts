@@ -38,4 +38,11 @@ describe("buildTodo", () => {
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("1 planned expense due within a week");
   });
+
+  it("puts a drifted check first and says by how much", () => {
+    const items = buildTodo(base({ drift: [{ pool: "unofficial", as_of: "2026-11-30", recorded: 2000, now_computed: 1987.5 }] }));
+    expect(items[0]).toMatchObject({ key: "drift-unofficial", tone: "bad", action: "Record a new check" });
+    expect(items[0].detail).toContain("$2,000.00");
+    expect(items[0].detail).toContain("$1,987.50");
+  });
 });
