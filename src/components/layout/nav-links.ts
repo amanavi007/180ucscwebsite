@@ -243,6 +243,15 @@ export const ADMIN_NAV_LINKS: NavLink[] = [
     group: "admin-finance",
   },
   {
+    href: "/portal/admin/finance/planned",
+    label: "Planned Expenses",
+    viewLabel: "Planned",
+    icon: CalendarClock,
+    execOnly: true,
+    keywords: "money budget upcoming future tentative planning estimate spend later forecast",
+    group: "admin-finance",
+  },
+  {
     href: "/portal/admin/members",
     label: "Members",
     viewLabel: "Roster",

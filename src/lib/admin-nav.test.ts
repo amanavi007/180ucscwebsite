@@ -16,6 +16,7 @@ const LINKS: AdminNavItem[] = [
   { href: "/portal/admin/finance", label: "Overview", group: "admin-finance" },
   { href: "/portal/admin/finance/ledger", label: "Ledger", group: "admin-finance" },
   { href: "/portal/admin/finance/reimbursements", label: "Reimbursements", group: "admin-finance" },
+  { href: "/portal/admin/finance/planned", label: "Planned", group: "admin-finance" },
   { href: "/portal/admin/coffee-chats", label: "Coffee Chats", group: "admin-scheduling" },
 ];
 
@@ -102,7 +103,7 @@ describe("finance place", () => {
     const loc = getAdminLocation("/portal/admin/finance/ledger", LINKS);
     expect(loc?.areaLabel).toBe("Finance");
     expect(loc?.page.label).toBe("Ledger");
-    expect(loc?.siblings.map((l) => l.label)).toEqual(["Overview", "Ledger", "Reimbursements"]);
+    expect(loc?.siblings.map((l) => l.label)).toEqual(["Overview", "Ledger", "Reimbursements", "Planned"]);
   });
 });
 
