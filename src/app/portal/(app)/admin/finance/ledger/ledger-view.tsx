@@ -22,6 +22,7 @@ import { ListSearch } from "@/components/list-search";
 import { PageHeader } from "@/components/page-header";
 import { useUrlParam } from "@/components/url-tabs";
 import type { PlannedItem } from "@/lib/finance/planned";
+import { lockedQuarterName, type QuarterClose } from "@/lib/finance/close";
 import { PoolChip } from "../pool-chip";
 import { EntryDialog } from "./entry-dialog";
 import { EntryPanel, TYPE_LABELS } from "./entry-panel";
@@ -54,6 +55,7 @@ export function LedgerView({
   owedByExpense,
   settledByPayback,
   unofficialHolderId,
+  lockedQuarters,
   countsFrom,
   projects,
   planned,
@@ -69,6 +71,8 @@ export function LedgerView({
   owedByExpense: Record<string, number>;
   settledByPayback: Record<string, { description: string; amount: number }[]>;
   unofficialHolderId: string | null;
+  /** Quarters that have been closed. Entries dated inside one can't be changed until it is reopened. */
+  lockedQuarters: Pick<QuarterClose, "quarter_name" | "start_date" | "end_date" | "reopened_at">[];
   countsFrom: string | null;
   projects: { id: string; name: string; kind: string }[];
   planned: PlannedItem[];
@@ -329,6 +333,7 @@ export function LedgerView({
         settled={opened ? (settledByPayback[opened.id] ?? []) : []}
         receiptCount={opened ? (receiptCounts[opened.id] ?? 0) : 0}
         projects={projects}
+        lockedQuarter={opened ? lockedQuarterName(opened.date, lockedQuarters) : null}
         onClose={() => setOpenId(null)}
       />
     </div>

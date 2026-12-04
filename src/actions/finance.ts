@@ -585,7 +585,7 @@ export async function attachReceipts(entryId: string, receipts: ReceiptFileRef[]
     return { error: "Couldn't attach the receipt. Try again." };
   }
 
-  await logAudit(denied.profile.id, "finance.receipt_uploaded", entry.description, `${receipts.length} file(s) added later`);
+  await logAudit(denied.profile.id, "finance.receipt_uploaded", entry.description, `${receipts.length} file(s) added later`, { type: "finance_entry", id: entryId });
   refresh();
   return {};
 }

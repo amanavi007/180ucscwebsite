@@ -61,7 +61,7 @@ export function closeReadiness(items: ChecklistItem[]): { ready: boolean; blocke
 }
 
 /** The name of the closed quarter a date falls in, or null. Mirrors the database's finance_locked_quarter(). */
-export function lockedQuarterName(date: string, closes: QuarterClose[]): string | null {
+export function lockedQuarterName(date: string, closes: Pick<QuarterClose, "quarter_name" | "start_date" | "end_date" | "reopened_at">[]): string | null {
   const hit = closes.find((c) => !c.reopened_at && date >= c.start_date && date <= c.end_date);
   return hit ? hit.quarter_name : null;
 }

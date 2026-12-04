@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { attachReceipts, getReceiptUrls, setEntryProject, updateEntry, voidEntry } from "@/actions/finance";
+import { attachReceipts, getEntryHistory, getReceiptUrls, setEntryProject, updateEntry, voidEntry } from "@/actions/finance";
 import { formatDateLong, getOrgTodayDateString } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { FINANCE_CATEGORIES, POOL_LABELS, type LedgerEntry, type Pool } from "@/lib/finance/types";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import type { EntryHistoryRow } from "@/actions/finance";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PoolChip } from "../pool-chip";
 import { SimpleSelect } from "../simple-select";
@@ -25,6 +26,73 @@ export const TYPE_LABELS: Record<LedgerEntry["type"], string> = {
 };
 
 const METHOD_LABELS: Record<string, string> = { venmo: "Venmo", zelle: "Zelle", cash: "Cash", other: "Other" };
+
+const HISTORY_ACTIONS: Record<string, string> = {
+  "finance.entry_created": "Added",
+  "finance.entry_edited": "Edited",
+  "finance.entry_voided": "Voided",
+  "finance.planned_converted": "Made from a planned expense",
+  "finance.receipt_uploaded": "Receipt added",
+  "finance.payback_recorded": "Paid back",
+};
+const FIELD_LABELS: Record<string, string> = { date: "Date", description: "What it was for", counterparty_name: "Name", category: "Category", method: "Paid by", pool: "Pool" };
+
+function historyValue(field: string, v: string | null): string {
+  if (v === null || v === "") return "none";
+  if (field === "pool") return POOL_LABELS[v as Pool] ?? v;
+  if (field === "method") return METHOD_LABELS[v] ?? v;
+  if (field === "date") return formatDateLong(v);
+  return v;
+}
+
+/** Everything that happened to this entry, from the audit log: who, when, and the old and new value of each field changed. */
+function EntryHistory({ entryId, refreshKey }: { entryId: string; refreshKey: string }) {
+  const [state, setState] = useState<{ key: string; rows: EntryHistoryRow[] | null; error?: string } | null>(null);
+  const key = `${entryId}:${refreshKey}`;
+  useEffect(() => {
+    let cancelled = false;
+    getEntryHistory(entryId).then((r) => {
+      if (!cancelled) setState({ key, rows: r.rows ?? null, error: r.error });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [entryId, key]);
+  const current = state && state.key === key ? state : null;
+
+  return (
+    <section aria-label="History">
+      <h3 className="text-sm font-semibold">History</h3>
+      {current === null ? (
+        <p className="mt-1 text-sm text-muted-foreground">Loading…</p>
+      ) : current.error ? (
+        <p className="mt-1 text-sm text-muted-foreground">Couldn&apos;t load the history.</p>
+      ) : !current.rows || current.rows.length === 0 ? (
+        <p className="mt-1 text-sm text-muted-foreground">No history recorded for this entry (it was added before history was kept).</p>
+      ) : (
+        <ul className="mt-1.5 space-y-2.5 text-sm">
+          {current.rows.map((h) => (
+            <li key={h.id}>
+              <p>
+                <span className="font-semibold">{HISTORY_ACTIONS[h.action] ?? h.action}</span> by {h.who}
+                <span className="text-muted-foreground">
+                  {" · "}
+                  {new Date(h.when).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                </span>
+              </p>
+              {h.changes.map((c) => (
+                <p key={c.field} className="text-muted-foreground break-words">
+                  {FIELD_LABELS[c.field] ?? c.field}: {historyValue(c.field, c.from)} → {historyValue(c.field, c.to)}
+                </p>
+              ))}
+              {h.changes.length === 0 && h.detail && <p className="text-muted-foreground break-words">{h.detail}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 /** SOMeCA wants a reimbursement within 14 days of the event; past 4 weeks it is taxable income to the person paid back. */
 function DeadlineNote({ date }: { date: string }) {
@@ -60,6 +128,7 @@ export function EntryPanel({
   settled,
   receiptCount,
   projects,
+  lockedQuarter,
   onClose,
 }: {
   entry: LedgerEntry | null;
@@ -72,6 +141,8 @@ export function EntryPanel({
   receiptCount: number;
   /** Projects an entry can be filed under. */
   projects: { id: string; name: string }[];
+  /** Name of the closed quarter this entry falls in, or null. A locked entry can't be edited or voided. */
+  lockedQuarter: string | null;
   onClose: () => void;
 }) {
   const [confirm, dialog] = useConfirm();
@@ -327,7 +398,15 @@ export function EntryPanel({
                   </section>
                 )}
 
-                {!entry.voided_at && entry.type !== "payback" &&
+                <EntryHistory entryId={entry.id} refreshKey={`${entry.voided_at ?? ""}|${entry.pool ?? ""}|${entry.date}|${entry.category ?? ""}|${entry.description}|${receiptCount}`} />
+
+                {lockedQuarter && !entry.voided_at && (
+                  <p className="rounded-[18px] bg-accent px-4 py-3 text-sm text-accent-foreground">
+                    <span className="font-semibold">{lockedQuarter} is closed.</span> This entry can&apos;t be changed or voided until the quarter is reopened (Reports, Close quarter).
+                  </p>
+                )}
+
+                {!entry.voided_at && !lockedQuarter && entry.type !== "payback" &&
                   (editing ? (
                     <div className="space-y-3 rounded-[18px] border bg-card p-4">
                       <div className="space-y-1.5">
@@ -382,7 +461,7 @@ export function EntryPanel({
                     </Button>
                   ))}
 
-                {!entry.voided_at &&
+                {!entry.voided_at && !lockedQuarter &&
                   (voiding ? (
                     <div className="space-y-2 rounded-[18px] border bg-card p-4">
                       <Label htmlFor="void-reason">Why void it?</Label>

@@ -7,7 +7,7 @@ import { LedgerView } from "./ledger-view";
 export const metadata: Metadata = { title: "Finance Ledger" };
 
 export default async function FinanceLedgerPage() {
-  const [{ configs, entries, allocations, custody, people, projects, planned, receiptCounts, collections, collectionItems }, quarters] = await Promise.all([getFinanceSnapshot(), getQuarters()]);
+  const [{ configs, entries, allocations, custody, people, projects, planned, receiptCounts, collections, collectionItems, closes }, quarters] = await Promise.all([getFinanceSnapshot(), getQuarters()]);
 
   const owedByExpense: Record<string, number> = {};
   for (const list of computeOwed(entries, allocations).values()) {
@@ -34,6 +34,7 @@ export default async function FinanceLedgerPage() {
       collectionItems={collectionItems}
       planned={planned}
       receiptCounts={receiptCounts}
+      lockedQuarters={closes.filter((c) => !c.reopened_at).map((c) => ({ quarter_name: c.quarter_name, start_date: c.start_date, end_date: c.end_date, reopened_at: null }))}
       unofficialHolderId={currentHolder(custody, "unofficial")?.holder_id ?? null}
     />
   );
