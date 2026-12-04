@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { voidEntry } from "@/actions/finance";
-import { formatDateLong } from "@/lib/date";
+import { getReceiptUrls, voidEntry } from "@/actions/finance";
+import { formatDateLong, getOrgTodayDateString } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { POOL_LABELS, type LedgerEntry } from "@/lib/finance/types";
+import { somecaDeadlines, VERDICT_LABELS } from "@/lib/finance/someca";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,23 @@ export const TYPE_LABELS: Record<LedgerEntry["type"], string> = {
 
 const METHOD_LABELS: Record<string, string> = { venmo: "Venmo", zelle: "Zelle", cash: "Cash", other: "Other" };
 
+/** SOMeCA wants a reimbursement within 14 days of the event; past 4 weeks it is taxable income to the person paid back. */
+function DeadlineNote({ date }: { date: string }) {
+  const d = somecaDeadlines(date, getOrgTodayDateString());
+  const text =
+    d.daysLeftToHardLimit < 0
+      ? `Past the 4-week limit (${formatDateLong(d.hardLimit)}). A payback now counts as taxable income to the person paid.`
+      : d.daysLeftToRecommended >= 0
+        ? `Submit to SOMeCA by ${formatDateLong(d.recommendedBy)} (${d.daysLeftToRecommended} days left). Hard limit ${formatDateLong(d.hardLimit)}.`
+        : `Past the 14-day mark. The hard limit is ${formatDateLong(d.hardLimit)} (${d.daysLeftToHardLimit} days left).`;
+  return (
+    <div className="rounded-[18px] bg-accent px-4 py-3 text-sm text-accent-foreground">
+      <p className="font-semibold">SOMeCA deadline</p>
+      <p>{text}</p>
+    </div>
+  );
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b py-2.5 last:border-b-0">
@@ -38,6 +56,7 @@ export function EntryPanel({
   personName,
   owedCents,
   settled,
+  receiptCount,
   onClose,
 }: {
   entry: LedgerEntry | null;
@@ -46,12 +65,29 @@ export function EntryPanel({
   owedCents: number | null;
   /** For a payback: which expenses it settled. */
   settled: { description: string; amount: number }[];
+  /** How many receipt files are attached to this entry. */
+  receiptCount: number;
   onClose: () => void;
 }) {
   const [confirm, dialog] = useConfirm();
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState("");
   const [pending, startTransition] = useTransition();
+  const [loaded, setLoaded] = useState<{ id: string; files: { name: string; url: string }[] } | null>(null);
+
+  // Receipt links are short-lived signed URLs, fetched when the panel opens.
+  const entryId = entry?.id ?? null;
+  useEffect(() => {
+    if (!entryId || receiptCount === 0) return;
+    let cancelled = false;
+    getReceiptUrls(entryId).then((files) => {
+      if (!cancelled) setLoaded({ id: entryId, files });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [entryId, receiptCount]);
+  const receipts = loaded && loaded.id === entryId ? loaded.files : null;
 
   async function doVoid() {
     if (!entry) return;
@@ -120,8 +156,44 @@ export function EntryPanel({
                   {entry.counterparty_member_id && <Row label="Member">{personName(entry.counterparty_member_id)}</Row>}
                   {entry.category && <Row label="Category">{entry.category}</Row>}
                   {entry.method && <Row label="Paid by">{METHOD_LABELS[entry.method]}</Row>}
+                  {entry.someca_verdict && (
+                    <Row label="SOMeCA check">
+                      <Badge variant={{ ok: "ok", not_eligible: "bad", ask_advisor: "warn", unsure: "muted" }[entry.someca_verdict] as "ok" | "bad" | "warn" | "muted"}>
+                        {VERDICT_LABELS[entry.someca_verdict]}
+                      </Badge>
+                      {entry.someca_reason && <span className="mt-1 block text-xs font-normal text-muted-foreground">{entry.someca_reason}</span>}
+                      {entry.someca_override && <span className="mt-1 block text-xs font-normal text-muted-foreground">Overridden: someone checked with SOMeCA.</span>}
+                    </Row>
+                  )}
                   {entry.voided_at && entry.void_reason && <Row label="Voided because">{entry.void_reason}</Row>}
                 </dl>
+
+                {entry.pool === "official" && (entry.type === "expense" || entry.type === "payback") && (
+                  <DeadlineNote date={entry.date} />
+                )}
+
+                {entry.type === "expense" && (
+                  <section>
+                    <h3 className="text-sm font-semibold">Receipts</h3>
+                    {receiptCount === 0 ? (
+                      <p className="mt-1 text-sm text-muted-foreground">No receipt attached.</p>
+                    ) : receipts === null ? (
+                      <p className="mt-1 text-sm text-muted-foreground">Loading…</p>
+                    ) : receipts.length === 0 ? (
+                      <p className="mt-1 text-sm text-muted-foreground">Couldn&apos;t open the receipt files.</p>
+                    ) : (
+                      <ul className="mt-1.5 space-y-1 text-sm">
+                        {receipts.map((r) => (
+                          <li key={r.url}>
+                            <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-link underline-offset-4 hover:underline">
+                              {r.name}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
 
                 {settled.length > 0 && (
                   <section>

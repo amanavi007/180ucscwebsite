@@ -12,6 +12,7 @@ export function PoolCard({
   blurb,
   balanceCents,
   owedCents,
+  plannedCents,
   unassignedCents,
   custody,
   people,
@@ -23,6 +24,8 @@ export function PoolCard({
   balanceCents: number | null;
   /** Owed to members. Shown on Unofficial only, because paybacks default to that pool. */
   owedCents: number | null;
+  /** Planned but not yet spent from this pool. */
+  plannedCents: number;
   /** Club-paid spending that is still "Not sure". */
   unassignedCents: number;
   custody: CustodyRecord[];
@@ -47,6 +50,14 @@ export function PoolCard({
                 Owed to members: {formatMoney(owedCents)}
               </Link>
               <span className="tabular-nums"> · {formatMoney(balanceCents - owedCents)} after paying them back</span>
+            </p>
+          )}
+          {plannedCents > 0 && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              <Link href="/portal/admin/finance/planned" className="font-semibold text-link underline-offset-4 hover:underline">
+                Planned: {formatMoney(plannedCents)}
+              </Link>
+              <span className="tabular-nums"> · {formatMoney(balanceCents - plannedCents - (owedCents ?? 0))} after owed and planned</span>
             </p>
           )}
         </div>

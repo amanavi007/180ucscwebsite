@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { recordPayback } from "@/actions/finance";
 import { getOrgTodayDateString } from "@/lib/date";
 import { formatMoney, parseMoney } from "@/lib/finance/money";
+import { somecaDeadlines } from "@/lib/finance/someca";
 import type { PayMethod, Pool } from "@/lib/finance/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,7 +29,7 @@ export function PaybackDialog({
   person,
   onOpenChange,
 }: {
-  person: { memberId: string; name: string; totalCents: number } | null;
+  person: { memberId: string; name: string; totalCents: number; items: { date: string }[] } | null;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
@@ -45,7 +46,7 @@ function PaybackForm({
   person,
   onDone,
 }: {
-  person: { memberId: string; name: string; totalCents: number };
+  person: { memberId: string; name: string; totalCents: number; items: { date: string }[] };
   onDone: () => void;
 }) {
   const [amount, setAmount] = useState((person.totalCents / 100).toFixed(2));
@@ -120,6 +121,7 @@ function PaybackForm({
             <SimpleSelect value={method} onChange={setMethod} options={METHODS} placeholder="Pick one" label="Payment method" />
           </div>
         </div>
+        {pool === "official" && <SomecaChecklist oldestDate={person.items[0]?.date ?? null} />}
         {pool === "unsure" && (
           <p className="text-sm text-muted-foreground">Saved as &ldquo;Needs a pool&rdquo;. It stays out of both balances until someone picks one.</p>
         )}
@@ -142,5 +144,30 @@ function PaybackForm({
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/** What SOMeCA needs before it will pay someone back, and how long is left. Source: the SOMeCA reimbursable expenses sheet. */
+function SomecaChecklist({ oldestDate }: { oldestDate: string | null }) {
+  const d = oldestDate ? somecaDeadlines(oldestDate, getOrgTodayDateString()) : null;
+  return (
+    <div className="space-y-2 rounded-[18px] bg-accent px-4 py-3 text-sm text-accent-foreground">
+      <p className="font-semibold">Before SOMeCA pays this back</p>
+      <ul className="list-disc space-y-0.5 pl-5">
+        <li>The person being paid has a 204 form on file.</li>
+        <li>An event proposal is on file (and allows food, if it was food).</li>
+        <li>The original itemized receipt shows the vendor and that it was paid.</li>
+        <li>An authorized representative who is not the person being paid submits it.</li>
+      </ul>
+      {d && (
+        <p className="font-semibold">
+          {d.daysLeftToHardLimit < 0
+            ? "The oldest expense is past the 4-week limit, so a payback counts as taxable income."
+            : d.daysLeftToRecommended >= 0
+              ? `Submit within ${d.daysLeftToRecommended} more days (14 days after the oldest expense).`
+              : `Past the 14-day mark. ${d.daysLeftToHardLimit} days until the 4-week limit.`}
+        </p>
+      )}
+    </div>
   );
 }

@@ -220,6 +220,7 @@ export function LedgerView({
         personName={personName}
         owedCents={opened ? (owedByExpense[opened.id] ?? null) : null}
         settled={opened ? (settledByPayback[opened.id] ?? []) : []}
+        receiptCount={opened ? (receiptCounts[opened.id] ?? 0) : 0}
         onClose={() => setOpenId(null)}
       />
     </div>

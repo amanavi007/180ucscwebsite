@@ -5,12 +5,15 @@ import { computePoolBalance, computeUnassignedSpend } from "@/lib/finance/balanc
 import { computeOwed } from "@/lib/finance/owed";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { plannedTotalCents, projectSummary } from "@/lib/finance/planned";
 import { PoolCard } from "./pool-card";
+import { ProjectsSection } from "./projects-section";
+import { RulesPanel } from "./rules-panel";
 
 export const metadata: Metadata = { title: "Finance" };
 
 export default async function FinanceOverviewPage() {
-  const { configs, entries, allocations, custody, people } = await getFinanceSnapshot();
+  const { configs, entries, allocations, custody, people, projects, planned, rules } = await getFinanceSnapshot();
 
   const unofficialConfig = configs.find((c) => c.pool === "unofficial");
   const officialConfig = configs.find((c) => c.pool === "official");
@@ -22,6 +25,13 @@ export default async function FinanceOverviewPage() {
   }
 
   const active = people.filter((p) => !p.archived);
+  const projectRows = projects.map((p) => ({
+    ...p,
+    ...projectSummary(entries, p.id),
+    entries: entries
+      .filter((e) => e.project_id === p.id && !e.voided_at && (e.type === "income" || e.type === "expense"))
+      .map((e) => ({ id: e.id, date: e.date, description: e.description, type: e.type, amount: e.amount })),
+  }));
 
   return (
     <div className="space-y-6">
@@ -29,7 +39,10 @@ export default async function FinanceOverviewPage() {
         title="Finance"
         description="Where the club's money is, and who is owed."
         actions={
-          <Button nativeButton={false} render={<Link href="/portal/admin/finance/ledger?new=1">Add entry</Link>} />
+          <>
+            <RulesPanel rules={rules} />
+            <Button nativeButton={false} render={<Link href="/portal/admin/finance/ledger?new=1">Add entry</Link>} />
+          </>
         }
       />
       <div className="grid gap-5 lg:grid-cols-2">
@@ -39,6 +52,7 @@ export default async function FinanceOverviewPage() {
           blurb="Venmo and Zelle money held by an officer."
           balanceCents={unofficialConfig ? computePoolBalance("unofficial", unofficialConfig, entries) : null}
           owedCents={owedCents}
+          plannedCents={plannedTotalCents(planned, "unofficial")}
           unassignedCents={unassigned}
           custody={custody.filter((c) => c.pool === "unofficial")}
           people={active}
@@ -49,11 +63,13 @@ export default async function FinanceOverviewPage() {
           blurb="The club account held by the school."
           balanceCents={officialConfig ? computePoolBalance("official", officialConfig, entries) : null}
           owedCents={null}
+          plannedCents={plannedTotalCents(planned, "official")}
           unassignedCents={0}
           custody={custody.filter((c) => c.pool === "official")}
           people={active}
         />
       </div>
+      <ProjectsSection projects={projectRows} />
     </div>
   );
 }
