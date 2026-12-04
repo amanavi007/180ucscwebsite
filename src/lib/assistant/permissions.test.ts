@@ -8,7 +8,7 @@ import { approveProposal, createProposal, PROPOSAL_ACTIONS, type ProposalStore }
 const EXEC_ONLY = [
   "create_exec_todo", "complete_exec_todo", "delete_exec_todo", "create_event", "create_quick_link",
   "create_project", "delete_project", "update_event", "delete_event", "update_quick_link", "delete_quick_link",
-  "create_wiki_page", "update_wiki_page", "delete_wiki_page", "add_ledger_entries",
+  "create_wiki_page", "update_wiki_page", "delete_wiki_page", "add_ledger_entries", "add_receipt_entry",
   "create_member", "update_member_role", "reset_member_password", "archive_member", "restore_member",
   "add_applicant", "award_points", "void_points", "create_recruit_event",
   "create_quarter", "set_active_quarter", "delete_quarter", "create_client", "merge_clients",

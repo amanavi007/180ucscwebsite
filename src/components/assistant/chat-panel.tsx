@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { ArrowUp, Square, SquarePen } from "lucide-react";
+import { ArrowUp, Paperclip, Square, SquarePen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MarkdownContent } from "@/components/markdown-content";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { UsageRing } from "./usage-ring";
 import { cn } from "@/lib/utils";
 import { friendlyErrorResponse } from "@/lib/assistant/client-fetch";
+import { isReceiptFile } from "@/lib/finance/dropped-receipt";
+import { uploadReceiptFile } from "@/lib/finance/receipt-upload";
+import { parseReceiptMarkers, receiptMessage } from "@/lib/assistant/receipt-marker";
 import { ProposalCard } from "./proposal-card";
 import { ToolCard } from "./tool-cards";
 
@@ -45,6 +48,10 @@ export function ChatPanel({
   const [input, setInput] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [attachError, setAttachError] = useState<string | null>(null);
 
   const [transport] = useState(
     () =>
@@ -85,6 +92,27 @@ export function ChatPanel({
     setInput("");
   }
 
+  /** A dropped, pasted or picked receipt: shrink and upload it, then ask the assistant to ledger it (you approve the card). */
+  async function sendReceipts(files: File[]) {
+    const picked = files.filter(isReceiptFile).slice(0, 5);
+    if (picked.length === 0 || busy || reading) return;
+    setAttachError(null);
+    setReading(true);
+    try {
+      const uploaded = [];
+      for (const f of picked) {
+        const ref = await uploadReceiptFile(f);
+        uploaded.push({ path: ref.path, name: ref.file_name, size: ref.size_bytes });
+      }
+      sendMessage({ text: receiptMessage(uploaded, input) });
+      setInput("");
+    } catch (e) {
+      setAttachError(e instanceof Error ? e.message : "Couldn't upload that receipt.");
+    } finally {
+      setReading(false);
+    }
+  }
+
   function newChat() {
     thread.set(null);
     setMessages([]);
@@ -114,13 +142,42 @@ export function ChatPanel({
               submit(input);
             }
           }}
-          placeholder={started ? "Reply..." : "Ask anything about the quarter..."}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.files].filter(isReceiptFile);
+            if (files.length === 0) return;
+            e.preventDefault();
+            void sendReceipts(files);
+          }}
+          placeholder={started ? "Reply..." : "Ask anything, or drop a receipt..."}
           rows={1}
           className={cn(
             "max-h-40 resize-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent",
             started ? "min-h-9 py-2" : "min-h-14 py-3 text-base",
           )}
         />
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,.heic,.heif,application/pdf"
+          multiple
+          hidden
+          onChange={(e) => {
+            void sendReceipts([...(e.target.files ?? [])]);
+            e.target.value = "";
+          }}
+        />
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="rounded-full"
+          disabled={busy || reading}
+          onClick={() => fileRef.current?.click()}
+          aria-label="Attach a receipt"
+          title="Attach a receipt"
+        >
+          <Paperclip className="size-4" />
+        </Button>
         {busy ? (
           <Button type="button" size="icon" variant="outline" className="rounded-full" onClick={() => stop()} aria-label="Stop">
             <Square className="size-4" />
@@ -131,6 +188,11 @@ export function ChatPanel({
           </Button>
         )}
       </div>
+      {(reading || attachError) && (
+        <p className={cn("mt-1 px-4 text-xs", attachError ? "text-destructive" : "text-muted-foreground")}>
+          {attachError ?? "Uploading the receipt..."}
+        </p>
+      )}
       {input.length > MAX_CHARS * 0.8 && (
         <p className={cn("mt-1 px-4 text-xs", tooLong ? "text-destructive" : "text-muted-foreground")}>
           {input.length}/{MAX_CHARS}
@@ -140,7 +202,35 @@ export function ChatPanel({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div
+      data-assistant-drop
+      className="relative flex min-h-0 flex-1 flex-col"
+      onDragOver={(e) => {
+        if ([...e.dataTransfer.types].includes("Files")) {
+          e.preventDefault();
+          setDragOver(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        const files = [...e.dataTransfer.files];
+        setDragOver(false);
+        if (!files.some(isReceiptFile)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        void sendReceipts(files);
+      }}
+    >
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-3xl border-2 border-dashed border-foreground bg-background/85 text-center">
+          <div>
+            <p className="font-semibold">Drop the receipt</p>
+            <p className="text-sm text-muted-foreground">I&apos;ll read it and put it in the ledger for you to approve.</p>
+          </div>
+        </div>
+      )}
       {started && (
         <div className="flex h-8 items-center justify-end">
           <Button size="sm" variant="ghost" onClick={newChat} disabled={busy}>
@@ -206,13 +296,7 @@ export function ChatPanel({
             <div className="mx-auto max-w-2xl space-y-6 py-4">
               {messages.map((m) =>
                 m.role === "user" ? (
-                  <div key={m.id} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-3xl rounded-br-md bg-accent px-4 py-2 text-accent-foreground">
-                      <p className="whitespace-pre-wrap text-sm">
-                        {m.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}
-                      </p>
-                    </div>
-                  </div>
+                  <UserBubble key={m.id} raw={m.parts.map((p) => (p.type === "text" ? p.text : "")).join("")} />
                 ) : (
                   <div key={m.id} className="flex gap-3">
                     <Avatar180 />
@@ -269,6 +353,22 @@ export function ChatPanel({
           <UsageRing used={execUsage.used} cap={execUsage.cap} />
         </div>
       )}
+    </div>
+  );
+}
+
+function UserBubble({ raw }: { raw: string }) {
+  const { text, receipts } = parseReceiptMarkers(raw);
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-[85%] rounded-3xl rounded-br-md bg-accent px-4 py-2 text-accent-foreground">
+        <p className="whitespace-pre-wrap text-sm">{text}</p>
+        {receipts.map((r) => (
+          <p key={r.path} className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Paperclip className="size-3" /> <span className="truncate">{r.name}</span>
+          </p>
+        ))}
+      </div>
     </div>
   );
 }

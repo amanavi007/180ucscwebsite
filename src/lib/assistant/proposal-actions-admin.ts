@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ProposalAction } from "./proposal-actions";
+import { RECEIPT_PATH } from "@/lib/finance/receipt";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const id = z.string().min(1).max(64);
@@ -125,6 +126,22 @@ export const adminSchemas = {
   createPlan: z.object({ quarterId: id, name: label }),
   planRef: z.object({ planId: id, name: label }),
   threshold: z.object({ percent: z.number().int().min(0).max(100) }),
+  receiptEntry: z.object({
+    receipt: z.object({
+      path: z.string().regex(RECEIPT_PATH),
+      file_name: text(120).min(1),
+      mime: z.enum(["image/jpeg", "application/pdf"]),
+      size_bytes: z.number().int().positive().max(4 * 1024 * 1024),
+    }),
+    date,
+    amount: z.number().positive().max(100000),
+    description: text(200).min(1),
+    who: text(120).nullable().optional(),
+    category: text(40).nullable().optional(),
+    pool: z.enum(["unofficial", "official"]).nullable().optional(),
+    paidById: id.nullable().optional(),
+    paidByName: label.nullable().optional(),
+  }),
   ledgerEntries: z.object({
     entries: z
       .array(
@@ -205,6 +222,14 @@ export const ADMIN_ACTIONS: Record<string, ProposalAction<any>> = {
         ),
       ].join("\n"),
     warning: "All of them are saved together. Check the pool and amounts; an entry's amount can't be edited later, only voided.",
+  }),
+  add_receipt_entry: def("add_receipt_entry", {
+    schema: S.receiptEntry,
+    preview: (a) =>
+      `Log from receipt: ${a.date} · Spent $${a.amount.toFixed(2)} · ${a.description}${a.who ? ` (${a.who})` : ""}${
+        a.paidByName ? ` · ${a.paidByName} paid, owed back` : ` · ${a.pool === "official" ? "Official" : "Unofficial"}`
+      } · receipt attached`,
+    warning: "Check the amount against the receipt. It can't be edited later, only voided.",
   }),
   create_wiki_page: def("create_wiki_page", {
     schema: S.createWikiPage,

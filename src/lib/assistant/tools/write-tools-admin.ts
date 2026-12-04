@@ -14,6 +14,7 @@ import { createClientRecord, mergeClients } from "@/actions/clients";
 import { applyPlan, createPlan, finalizePlan } from "@/actions/team-builder";
 import { updateAttendanceAlertThreshold } from "@/actions/org-settings";
 import { deleteTask } from "@/actions/tasks";
+import { RECEIPT_PATH } from "@/lib/finance/receipt";
 import {
   cancelBookingAsAdminAction,
   generateSlotsAction,
@@ -32,7 +33,7 @@ import {
   publishAllClientMeetingSlotsAction,
   setClientMeetingBookingOpenAction,
 } from "@/actions/client-meeting";
-import { addLedgerEntries } from "@/actions/finance";
+import { addLedgerEntries, createEntry, extractReceiptAction } from "@/actions/finance";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { getOrgTodayDateString } from "@/lib/date";
 import { UserFacingError, PROPOSAL_ACTIONS, type Actor } from "../proposals";
@@ -92,6 +93,25 @@ export function registerAdminExecutors() {
         "assistant",
       ),
     );
+  A.add_receipt_entry.execute = async (a, ctx) => {
+    // The file must be in the caller's own upload folder, so a forged path can't pull in someone else's receipt.
+    if (!a.receipt.path.startsWith(`${ctx.userId}/`)) throw new UserFacingError("That receipt isn't yours to attach.");
+    check(
+      await createEntry({
+        type: "expense",
+        date: a.date,
+        amount: a.amount,
+        pool: a.paidById ? null : (a.pool ?? "unofficial"),
+        to_pool: null,
+        fronted_by: a.paidById ?? null,
+        counterparty_name: a.who ?? null,
+        method: null,
+        category: a.category ?? null,
+        description: a.description,
+        receipts: [a.receipt],
+      }),
+    );
+  };
   A.set_project_health.execute = async (a) => check(await setHealthOverride(a.projectId, a.health));
   A.submit_attendance.execute = async (a) =>
     check(
@@ -176,12 +196,59 @@ function pick<T>(query: string, items: T[], nameOf: (t: T) => string, what: stri
   return { ok: false, reason: `More than one ${what} matches "${query}": ${r.items.slice(0, 6).map(nameOf).join("; ")}. Ask which.` };
 }
 
-export function buildAdminWriteTools(_actor: Actor, deps: ToolDeps, propose: Proposer, note: string): ToolSet {
+export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Proposer, note: string): ToolSet {
   const { data } = deps;
   const quarter = async () => data.activeQuarter();
   const NO_Q = refused("There is no active quarter yet.");
 
   return {
+    propose_receipt_entry: tool({
+      description: `Propose logging ONE expense from a receipt the user dropped into the chat. The user message carries it as [receipt:<path>|<file name>|<size in bytes>]: pass those exact values. The receipt is read for you (vendor, date, total, category) and saved with the entry as proof. Use this, not propose_ledger_entries, whenever a [receipt:...] marker is present, once per marker. paid_by = a member's name only if the user says they paid out of pocket. pool defaults to unofficial; official only if the user says SOMeCA/school account. If the receipt can't be read, say so and ask for the amount. Exec only.${note}`,
+      inputSchema: z.object({
+        path: z.string().describe("The path from the [receipt:...] marker, exactly"),
+        file_name: z.string().optional().describe("The file name from the marker"),
+        size_bytes: z.number().int().positive().optional().describe("The size from the marker"),
+        paid_by: z.string().optional().describe("Member name who paid out of pocket"),
+        pool: z.enum(["unofficial", "official"]).optional(),
+        description: z.string().optional().describe("Override the description only if the user gave one"),
+        amount: z.number().positive().optional().describe("Only if the user states the amount or the receipt is unreadable"),
+      }),
+      execute: async (a) => {
+        if (!RECEIPT_PATH.test(a.path) || !a.path.startsWith(`${actor.id}/`)) return refused("That receipt didn't upload properly. Drop it in again.");
+        const read = await extractReceiptAction(a.path);
+        if (read.error) return refused(read.error);
+        const d = read.draft;
+        const amount = a.amount ?? d?.total ?? null;
+        if (!amount) return refused("I couldn't read a total off that receipt. Ask the user for the amount.");
+        let paidById: string | null = null;
+        let paidByName: string | null = null;
+        if (a.paid_by) {
+          const q = await quarter();
+          const people = q ? await data.directory(q.id) : [];
+          const p = pick(a.paid_by, people, (x) => x.name, "member");
+          if (!p.ok) return refused(p.reason);
+          paidById = p.item.id;
+          paidByName = p.item.name;
+        }
+        const ext = a.path.split(".").pop();
+        return propose("add_receipt_entry", {
+          receipt: {
+            path: a.path,
+            file_name: (a.file_name ?? `receipt.${ext}`).slice(0, 120),
+            mime: ext === "pdf" ? "application/pdf" : "image/jpeg",
+            size_bytes: Math.min(a.size_bytes ?? 1, 4 * 1024 * 1024),
+          },
+          date: d?.date ?? getOrgTodayDateString(),
+          amount: Math.round(amount * 100) / 100,
+          description: (a.description ?? d?.description ?? d?.vendor ?? "Receipt").slice(0, 200),
+          who: d?.vendor ?? null,
+          category: d?.category ?? null,
+          pool: a.pool ?? null,
+          paidById,
+          paidByName,
+        });
+      },
+    }),
     propose_ledger_entries: tool({
       description: `Propose adding finance ledger entries from text the user pasted or typed (receipts, Venmo/Zelle messages, a list of purchases). Split the text into one entry per payment. type: income = the club received money, expense = the club or a member spent it. date as YYYY-MM-DD (omit if not stated; today is used). who = the other person or business. paid_by = a member's name only when they paid out of pocket and are owed back. pool defaults to unofficial (Venmo/Zelle money); use official only if the text says SOMeCA/school account. Never invent amounts: leave an entry out and say so if its amount is unclear. Up to 40 per call. Exec only.${note}`,
       inputSchema: z.object({

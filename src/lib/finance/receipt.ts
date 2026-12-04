@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { FINANCE_CATEGORIES } from "./types";
 
+/** Where an uploaded receipt lives in the private bucket: <user id>/<uuid>.<ext>. */
+export const RECEIPT_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/;
+
 /** What the model reads off a receipt. Every field may be null: a blank is better than a wrong guess. */
 export interface ReceiptDraft {
   vendor: string | null;

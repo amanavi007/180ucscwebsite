@@ -20,7 +20,7 @@ import { allocatePayback, computeOwed } from "@/lib/finance/owed";
 import { validateEntryInput, type EntryInput } from "@/lib/finance/validate";
 import type { ImportDraft } from "@/lib/finance/sheet-import";
 import type { VenmoDraft } from "@/lib/finance/venmo-import";
-import { extractReceipt, receiptModelSchema, type ReceiptDraft } from "@/lib/finance/receipt";
+import { extractReceipt, receiptModelSchema, RECEIPT_PATH, type ReceiptDraft } from "@/lib/finance/receipt";
 import { lockedQuarterName, parseChecklist } from "@/lib/finance/close";
 import { planEntryEdit, type EntryPatch } from "@/lib/finance/edit";
 import { buildEntryTextPrompt, entryTextModelSchema, matchMember, normalizeEntryText, type EntryTextDraft } from "@/lib/finance/entry-text";
@@ -66,7 +66,6 @@ export type CreateEntryInput = EntryInput & {
   planned_id?: string | null;
 };
 
-const RECEIPT_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/;
 const VERDICTS = ["ok", "not_eligible", "ask_advisor", "unsure"];
 
 export async function createEntry(input: CreateEntryInput): Promise<ActionResult> {

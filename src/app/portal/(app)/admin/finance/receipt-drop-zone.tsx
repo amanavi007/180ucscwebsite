@@ -13,7 +13,9 @@ export function ReceiptDropZone({ children }: { children: React.ReactNode }) {
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
-    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    // A drop on the assistant panel goes to the assistant, not to the Add entry form.
+    const inAssistant = (e: DragEvent) => e.target instanceof Element && !!e.target.closest("[data-assistant-drop]");
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files") && !inAssistant(e);
     let depth = 0;
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
