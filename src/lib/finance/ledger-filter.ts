@@ -7,6 +7,8 @@ export interface LedgerFilters {
   type: string;
   q: string;
   showVoided: boolean;
+  /** "all" (or left out), "none" for entries in no project, or a project id. */
+  project?: string;
 }
 
 /** Club-paid spending or income that was recorded as "Not sure" and still has no pool. */
@@ -19,6 +21,7 @@ export function filterEntries(entries: LedgerEntry[], f: LedgerFilters): LedgerE
   return entries.filter((e) => {
     if (e.voided_at && !f.showVoided) return false;
     if (f.type !== "all" && e.type !== f.type) return false;
+    if (f.project && f.project !== "all" && (f.project === "none" ? e.project_id : e.project_id !== f.project)) return false;
     if (f.pool === "needs-pool") {
       if (!isNeedsPool(e)) return false;
     } else if (f.pool !== "all" && e.pool !== f.pool && e.to_pool !== f.pool) {

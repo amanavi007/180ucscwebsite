@@ -14,6 +14,7 @@ export function PoolCard({
   owedCents,
   plannedCents,
   unassignedCents,
+  unassignedIncomeCents,
   daysSinceChecked,
   custody,
   people,
@@ -29,6 +30,8 @@ export function PoolCard({
   plannedCents: number;
   /** Club-paid spending that is still "Not sure". */
   unassignedCents: number;
+  /** Money received that is still "Not sure". */
+  unassignedIncomeCents: number;
   /** Days since the real balance was last compared to the tracker; null when the pool isn't set up. */
   daysSinceChecked: number | null;
   custody: CustodyRecord[];
@@ -66,11 +69,14 @@ export function PoolCard({
         </div>
       )}
 
-      {pool === "unofficial" && unassignedCents > 0 && (
+      {pool === "unofficial" && (unassignedCents > 0 || unassignedIncomeCents > 0) && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm text-accent-foreground">
           <Badge variant="warn">Needs a pool</Badge>
           <span>
-            {formatMoney(unassignedCents)} of spending isn&apos;t counted in either balance yet.{" "}
+            {[unassignedCents > 0 ? `${formatMoney(unassignedCents)} of spending` : null, unassignedIncomeCents > 0 ? `${formatMoney(unassignedIncomeCents)} received` : null]
+              .filter(Boolean)
+              .join(" and ")}{" "}
+            isn&apos;t counted in either balance yet.{" "}
             <Link href="/portal/admin/finance/ledger?filter=needs-pool" className="font-semibold text-link underline-offset-4 hover:underline">
               Pick a pool
             </Link>

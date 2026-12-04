@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { SimpleSelect } from "./simple-select";
 
 const KINDS = [
+  { value: "client", label: "Client" },
   { value: "fundraiser", label: "Fundraiser" },
   { value: "event", label: "Event" },
   { value: "other", label: "Other" },
@@ -24,7 +25,7 @@ export function ProjectDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 
   function save() {
     startTransition(async () => {
-      const result = await createProject({ name, kind: kind as "fundraiser" | "event" | "other", event_date: date || null });
+      const result = await createProject({ name, kind: kind as "fundraiser" | "event" | "client" | "other", event_date: date || null });
       if (result.error) {
         setError(result.error);
         return;
@@ -41,13 +42,13 @@ export function ProjectDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>New fundraiser or event</DialogTitle>
-          <DialogDescription>Tag entries with it to see what it earned, what it cost, and the profit.</DialogDescription>
+          <DialogTitle>New project</DialogTitle>
+          <DialogDescription>A client, fundraiser or event. Tag entries with it to see what came in, what it cost, and what is left.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="project-name">Name</Label>
-            <Input id="project-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Boba fundraiser" />
+            <Input id="project-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ditto, Boba fundraiser" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

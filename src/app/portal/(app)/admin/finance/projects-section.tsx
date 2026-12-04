@@ -11,7 +11,7 @@ import { ProjectDialog } from "./project-dialog";
 export interface ProjectRow {
   id: string;
   name: string;
-  kind: "fundraiser" | "event" | "other";
+  kind: "fundraiser" | "event" | "client" | "other";
   event_date: string | null;
   revenueCents: number;
   costCents: number;
@@ -19,7 +19,7 @@ export interface ProjectRow {
   entries: { id: string; date: string; description: string; type: string; amount: number }[];
 }
 
-const KIND_LABELS = { fundraiser: "Fundraiser", event: "Event", other: "Other" } as const;
+const KIND_LABELS = { client: "Client", fundraiser: "Fundraiser", event: "Event", other: "Other" } as const;
 const TYPE_LABELS: Record<string, string> = { income: "Received", expense: "Spent" };
 
 export function ProjectsSection({ projects }: { projects: ProjectRow[] }) {
@@ -32,12 +32,12 @@ export function ProjectsSection({ projects }: { projects: ProjectRow[] }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="projects-heading" className="text-xl">
-            Fundraisers and events
+            Projects
           </h2>
-          <p className="text-sm text-muted-foreground">What each one earned, what it cost, and the profit.</p>
+          <p className="text-sm text-muted-foreground">Clients, fundraisers and events: what came in, what it cost, what is left. Open the Ledger to see one project&apos;s entries together.</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-          New fundraiser or event
+          New project
         </Button>
       </div>
 

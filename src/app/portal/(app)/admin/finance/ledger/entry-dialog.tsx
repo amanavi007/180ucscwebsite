@@ -47,6 +47,7 @@ export function EntryDialog({
   projects,
   unofficialHolderId,
   plan,
+  defaultProjectId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,6 +56,8 @@ export function EntryDialog({
   unofficialHolderId: string | null;
   /** A planned expense being turned into a real one: prefills the form and marks it done on save. */
   plan: PlannedItem | null;
+  /** The project tab the ledger is on, so new entries land in it. */
+  defaultProjectId?: string | null;
 }) {
   const [kind, setKind] = useState<Kind>("expense");
   const [date, setDate] = useState(plan?.target_date ?? getOrgTodayDateString());
@@ -64,7 +67,7 @@ export function EntryDialog({
   const [who, setWho] = useState("");
   const [category, setCategory] = useState("");
   const [method, setMethod] = useState("none");
-  const [project, setProject] = useState(plan?.project_id ?? "");
+  const [project, setProject] = useState(plan?.project_id ?? defaultProjectId ?? "");
   const [paidBy, setPaidBy] = useState<"club" | "member">("club");
   const [member, setMember] = useState("");
   const [pool, setPool] = useState<PoolChoice>(plan?.pool ?? "unofficial");
@@ -104,7 +107,7 @@ export function EntryDialog({
     setWho("");
     setCategory("");
     setMethod("none");
-    setProject("");
+    setProject(defaultProjectId ?? "");
     setPaidBy("club");
     setMember("");
     setDate(getOrgTodayDateString());

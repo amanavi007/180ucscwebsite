@@ -68,6 +68,9 @@ export function buildRoster(
 
 const CATEGORY: Record<CollectionKind, string> = { dues: "Dues", merch: "Merch", other: "Other" };
 
+/** The ledger category a payment into this kind of collection gets. */
+export const categoryForKind = (kind: CollectionKind): string => CATEGORY[kind];
+
 /** The income entry that records a row being paid. */
 export function incomeFieldsFor(
   item: CollectionItem,

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getFinanceSnapshot } from "@/lib/data/finance";
-import { computePoolBalance, computeUnassignedSpend } from "@/lib/finance/balances";
+import { computePoolBalance, computeUnassignedIncome, computeUnassignedSpend } from "@/lib/finance/balances";
 import { computeOwed } from "@/lib/finance/owed";
 import { daysSinceReconciled } from "@/lib/finance/reconcile";
 import { getOrgTodayDateString } from "@/lib/date";
@@ -56,6 +56,7 @@ export default async function FinanceOverviewPage() {
           owedCents={owedCents}
           plannedCents={plannedTotalCents(planned, "unofficial")}
           unassignedCents={unassigned}
+          unassignedIncomeCents={computeUnassignedIncome(entries)}
           daysSinceChecked={unofficialConfig ? daysSinceReconciled(unofficialConfig, reconciliations, getOrgTodayDateString()) : null}
           custody={custody.filter((c) => c.pool === "unofficial")}
           people={active}
@@ -68,6 +69,7 @@ export default async function FinanceOverviewPage() {
           owedCents={null}
           plannedCents={plannedTotalCents(planned, "official")}
           unassignedCents={0}
+          unassignedIncomeCents={0}
           daysSinceChecked={officialConfig ? daysSinceReconciled(officialConfig, reconciliations, getOrgTodayDateString()) : null}
           custody={custody.filter((c) => c.pool === "official")}
           people={active}

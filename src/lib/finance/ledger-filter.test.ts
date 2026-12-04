@@ -61,3 +61,18 @@ describe("filterEntries", () => {
     expect(ids(filterEntries(all, { ...base, q: "BOBA" }))).toEqual(["a"]);
   });
 });
+
+describe("filterEntries by project", () => {
+  const base = { type: "all", pool: "all", q: "", showVoided: false };
+  const a = entry({ project_id: "ditto" });
+  const b = entry({ project_id: "boba" });
+  const c = entry({ project_id: null });
+  it("keeps one project's entries, or only the unfiled ones", () => {
+    expect(filterEntries([a, b, c], { ...base, project: "ditto" })).toEqual([a]);
+    expect(filterEntries([a, b, c], { ...base, project: "none" })).toEqual([c]);
+  });
+  it("shows everything when no project is chosen", () => {
+    expect(filterEntries([a, b, c], base)).toHaveLength(3);
+    expect(filterEntries([a, b, c], { ...base, project: "all" })).toHaveLength(3);
+  });
+});

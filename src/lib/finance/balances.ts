@@ -44,3 +44,12 @@ export function computeUnassignedSpend(entries: LedgerEntry[]): number {
   }
   return cents;
 }
+
+/** Cents of income recorded as "Not sure" that has no pool yet: received, but not in either balance. */
+export function computeUnassignedIncome(entries: LedgerEntry[]): number {
+  let cents = 0;
+  for (const e of entries) {
+    if (counts(e) && e.pool === null && e.type === "income") cents += toCents(e.amount);
+  }
+  return cents;
+}

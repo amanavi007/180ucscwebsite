@@ -8,7 +8,9 @@ import { groupEntries, type QuarterSpan } from "@/lib/finance/ledger-group";
 import { formatDateParts } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { filterEntries } from "@/lib/finance/ledger-filter";
-import { POOL_LABELS, type LedgerEntry } from "@/lib/finance/types";
+import { projectSummary } from "@/lib/finance/planned";
+import type { CollectionItem } from "@/lib/finance/collections";
+import { POOL_LABELS, type LedgerEntry, type PoolConfig } from "@/lib/finance/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -22,6 +24,9 @@ import { EntryDialog } from "./entry-dialog";
 import { EntryPanel, TYPE_LABELS } from "./entry-panel";
 import { GroupPanel } from "./group-panel";
 import { ImportDialog } from "./import-dialog";
+import { ProjectEntriesDialog } from "./project-entries-dialog";
+import { VenmoImportDialog } from "./venmo-import-dialog";
+import { ProjectDialog } from "../project-dialog";
 
 const PAGE = 100;
 
@@ -50,6 +55,9 @@ export function LedgerView({
   projects,
   planned,
   receiptCounts,
+  configs,
+  collections,
+  collectionItems,
 }: {
   entries: LedgerEntry[];
   quarters: QuarterSpan[];
@@ -59,16 +67,23 @@ export function LedgerView({
   settledByPayback: Record<string, { description: string; amount: number }[]>;
   unofficialHolderId: string | null;
   countsFrom: string | null;
-  projects: { id: string; name: string }[];
+  projects: { id: string; name: string; kind: string }[];
   planned: PlannedItem[];
   receiptCounts: Record<string, number>;
+  configs: PoolConfig[];
+  collections: { id: string; name: string; closed: boolean }[];
+  collectionItems: CollectionItem[];
 }) {
   const [poolParam, setPoolParam] = useUrlParam("pool");
   const [legacyFilter] = useUrlParam("filter");
   const [typeParam, setTypeParam] = useUrlParam("type");
   const [newParam, setNewParam] = useUrlParam("new");
   const [planParam, setPlanParam] = useUrlParam("plan");
+  const [projectParam, setProjectParam] = useUrlParam("project");
   const [importOpen, setImportOpen] = useState(false);
+  const [venmoOpen, setVenmoOpen] = useState(false);
+  const [addingProject, setAddingProject] = useState(false);
+  const [fillingProject, setFillingProject] = useState(false);
   const [q, setQ] = useState("");
   const [showVoided, setShowVoided] = useState(false);
   const [limit, setLimit] = useState(PAGE);
@@ -79,10 +94,12 @@ export function LedgerView({
   // ?filter=needs-pool is what the "needs attention" link uses.
   const pool = poolParam ?? (legacyFilter === "needs-pool" ? "needs-pool" : "all");
   const type = typeParam ?? "all";
+  // A project that was removed or closed falls back to everything.
+  const project = projects.find((p) => p.id === projectParam) ?? null;
 
   const names = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const personName = (id: string | null) => (id ? (names.get(id) ?? "Unknown") : null);
-  const rows = useMemo(() => filterEntries(entries, { pool, type, q, showVoided }), [entries, pool, type, q, showVoided]);
+  const rows = useMemo(() => filterEntries(entries, { pool, type, q, showVoided, project: project?.id ?? "all" }), [entries, pool, type, q, showVoided, project]);
   const items = useMemo(() => groupEntries(rows, quarters), [rows, quarters]);
   const openGroup = items.find((i) => i.kind === "group" && i.key === groupKey);
   const opened = entries.find((e) => e.id === openId) ?? null;
@@ -113,6 +130,9 @@ export function LedgerView({
                 Auto-categorize {uncategorized}
               </Button>
             )}
+            <Button variant="outline" onClick={() => setVenmoOpen(true)}>
+              Import Venmo
+            </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               Import from sheet
             </Button>
@@ -120,6 +140,33 @@ export function LedgerView({
           </>
         }
       />
+
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Project">
+        <FilterChip selected={!project} onClick={() => setProjectParam(null)}>
+          Everything
+        </FilterChip>
+        {projects.map((p) => (
+          <FilterChip key={p.id} selected={project?.id === p.id} onClick={() => setProjectParam(p.id)}>
+            {p.name}
+          </FilterChip>
+        ))}
+        <button
+          type="button"
+          onClick={() => setAddingProject(true)}
+          className="h-8 rounded-full px-3 text-[0.8125rem] font-semibold text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          New project
+        </button>
+      </div>
+
+      {project && (
+        <ProjectStrip
+          name={project.name}
+          kind={project.kind}
+          summary={projectSummary(entries, project.id)}
+          onAdd={() => setFillingProject(true)}
+        />
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         {POOL_FILTERS.map((f) => (
@@ -235,7 +282,8 @@ export function LedgerView({
       )}
 
       <EntryDialog
-        key={planParam ?? "new"}
+        key={`${planParam ?? "new"}-${project?.id ?? "all"}`}
+        defaultProjectId={project?.id ?? null}
         open={newParam === "1"}
         onOpenChange={(open) => {
           setNewParam(open ? "1" : null);
@@ -247,6 +295,16 @@ export function LedgerView({
         unofficialHolderId={unofficialHolderId}
       />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} countsFrom={countsFrom} />
+      <VenmoImportDialog
+        open={venmoOpen}
+        onOpenChange={setVenmoOpen}
+        entries={entries}
+        configs={configs}
+        collections={collections}
+        collectionItems={collectionItems}
+      />
+      <ProjectDialog open={addingProject} onOpenChange={setAddingProject} />
+      <ProjectEntriesDialog open={fillingProject} onOpenChange={setFillingProject} project={project} entries={entries} />
       <GroupPanel
         group={!openId && openGroup && openGroup.kind === "group" ? openGroup : null}
         onClose={() => setGroupKey(null)}
@@ -258,6 +316,7 @@ export function LedgerView({
         owedCents={opened ? (owedByExpense[opened.id] ?? null) : null}
         settled={opened ? (settledByPayback[opened.id] ?? []) : []}
         receiptCount={opened ? (receiptCounts[opened.id] ?? 0) : 0}
+        projects={projects}
         onClose={() => setOpenId(null)}
       />
     </div>
@@ -308,5 +367,48 @@ function GroupRow({ group, onOpen }: { group: GroupItem; onOpen: () => void }) {
         <Badge variant="info">{group.entries.length} grouped</Badge>
       </TableCell>
     </TableRow>
+  );
+}
+
+const KIND_LABELS: Record<string, string> = { client: "Client", fundraiser: "Fundraiser", event: "Event", other: "Project" };
+
+/** What one project took in and cost, shown above its entries. */
+function ProjectStrip({
+  name,
+  kind,
+  summary,
+  onAdd,
+}: {
+  name: string;
+  kind: string;
+  summary: { revenueCents: number; costCents: number; profitCents: number };
+  onAdd: () => void;
+}) {
+  return (
+    <section aria-label={`${name} totals`} className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[22px] border bg-card px-5 py-4">
+      <div>
+        <p className="text-lg font-semibold">{name}</p>
+        <Badge variant="muted">{KIND_LABELS[kind] ?? "Project"}</Badge>
+      </div>
+      <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+        <div>
+          <dt className="text-muted-foreground">Came in</dt>
+          <dd className="font-semibold tabular-nums">{formatMoney(summary.revenueCents)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Cost to run</dt>
+          <dd className="font-semibold tabular-nums">{formatMoney(summary.costCents)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Left over</dt>
+          <dd>
+            <Badge variant={summary.profitCents >= 0 ? "ok" : "bad"}>{formatMoney(summary.profitCents)}</Badge>
+          </dd>
+        </div>
+      </dl>
+      <Button variant="outline" size="sm" className="ml-auto" onClick={onAdd}>
+        Add existing entries
+      </Button>
+    </section>
   );
 }

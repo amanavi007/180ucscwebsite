@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computePoolBalance, computeUnassignedSpend } from "./balances";
+import { computePoolBalance, computeUnassignedIncome, computeUnassignedSpend } from "./balances";
 import type { LedgerEntry, PoolConfig } from "./types";
 
 const unofficial: PoolConfig = { pool: "unofficial", opening_balance: 1981, counts_from: "2026-12-03" };
@@ -64,5 +64,18 @@ describe("computePoolBalance", () => {
     expect(computePoolBalance("unofficial", unofficial, [e])).toBe(198100);
     expect(computePoolBalance("official", official, [e])).toBe(0);
     expect(computeUnassignedSpend([e])).toBe(3000);
+  });
+});
+
+describe("computeUnassignedIncome", () => {
+  it("adds up live income that has no pool and nothing else", () => {
+    const base = { date: "2026-12-05", to_pool: null, fronted_by: null, counterparty_member_id: null, counterparty_name: null, method: null, category: null, description: "x", voided_at: null, created_at: "2026-12-05T00:00:00Z" } as const;
+    const entries = [
+      { ...base, id: "a", type: "income", pool: null, amount: 40 },
+      { ...base, id: "b", type: "income", pool: "unofficial", amount: 10 },
+      { ...base, id: "c", type: "expense", pool: null, amount: 5 },
+      { ...base, id: "d", type: "income", pool: null, amount: 7, voided_at: "2026-12-06T00:00:00Z" },
+    ] as const;
+    expect(computeUnassignedIncome([...entries] as never)).toBe(4000);
   });
 });

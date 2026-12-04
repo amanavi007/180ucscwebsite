@@ -9,16 +9,17 @@ import { currentHolder, getFinanceSnapshot, SOMECA_RULES_KEY } from "@/lib/data/
 import { getOrgTodayDateString } from "@/lib/date";
 import { logAudit } from "@/lib/audit";
 import { isExec } from "@/lib/auth/roles";
-import { runInChunks } from "@/lib/paginate";
+import { fetchInChunks, runInChunks } from "@/lib/paginate";
 import { guessCategory } from "@/lib/finance/categorize";
 import { computePoolBalance } from "@/lib/finance/balances";
-import { buildRoster, effectiveStatus, incomeFieldsFor, type CollectionKind } from "@/lib/finance/collections";
+import { buildRoster, categoryForKind, effectiveStatus, incomeFieldsFor, type CollectionKind } from "@/lib/finance/collections";
 import { toCents } from "@/lib/finance/money";
 import { canSignOff, checkReconcileInput } from "@/lib/finance/reconcile";
 import { FINANCE_CATEGORIES } from "@/lib/finance/types";
 import { allocatePayback, computeOwed } from "@/lib/finance/owed";
 import { validateEntryInput, type EntryInput } from "@/lib/finance/validate";
 import type { ImportDraft } from "@/lib/finance/sheet-import";
+import type { VenmoDraft } from "@/lib/finance/venmo-import";
 import { extractReceipt, receiptModelSchema, type ReceiptDraft } from "@/lib/finance/receipt";
 import {
   buildEligibilityPrompt,
@@ -128,6 +129,8 @@ export async function createEntry(input: CreateEntryInput): Promise<ActionResult
   // From here on a failure undoes the entry, so nothing is left half-attached.
   const undo = async (message: string): Promise<ActionResult> => {
     await supabase.from("finance_entries").delete().eq("id", created.id);
+    // The receipt rows went with the entry; take their files out of storage too so nothing is left behind.
+    if (receipts.length > 0) await supabase.storage.from("finance-receipts").remove(receipts.map((r) => r.path));
     return { error: message };
   };
 
@@ -339,9 +342,165 @@ export async function importEntries(drafts: ImportDraft[]): Promise<ActionResult
   return { imported: drafts.length };
 }
 
+const EXTERNAL_ID = /^venmo:\d{6,30}$/;
+
+export interface VenmoImportDraft extends VenmoDraft {
+  /** An unpaid collection row this payment settles (dues, a jacket order). */
+  collection_item_id?: string | null;
+}
+
+/**
+ * Imports checked rows of a Venmo statement. Rows already imported are skipped, never doubled (the unique external id
+ * also stops a double click). A payment matched to a collection row also marks that row paid.
+ */
+export async function importVenmo(input: {
+  pool: Pool;
+  drafts: VenmoImportDraft[];
+}): Promise<ActionResult & { imported?: number; skipped?: number; duesMarked?: number }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (!isPool(input.pool)) return { error: "Pick a pool." };
+  const { drafts } = input;
+  if (drafts.length === 0) return { error: "Nothing to import." };
+  if (drafts.length > MAX_IMPORT_ROWS) return { error: `Import up to ${MAX_IMPORT_ROWS} rows at a time.` };
+
+  for (const d of drafts) {
+    if (!EXTERNAL_ID.test(d.external_id)) return { error: "One of those rows has a bad Venmo id. Download the statement again." };
+    const checked = validateEntryInput({
+      type: d.type,
+      date: d.date,
+      amount: d.amount,
+      pool: input.pool,
+      to_pool: null,
+      fronted_by: null,
+      counterparty_name: d.counterparty_name,
+      method: "venmo",
+      category: d.category,
+      description: d.description,
+    });
+    if (!checked.ok) return { error: `${d.date} ${d.description}: ${checked.error}` };
+  }
+
+  const supabase = await createClient();
+  const taken = await fetchInChunks<{ external_id: string | null }>(
+    drafts.map((d) => d.external_id),
+    (chunk, from, to) => supabase.from("finance_entries").select("external_id").in("external_id", chunk).order("id").range(from, to),
+  );
+  const have = new Set(taken.flatMap((t) => (t.external_id ? [t.external_id] : [])));
+  const fresh = drafts.filter((d) => !have.has(d.external_id));
+  if (fresh.length === 0) return { imported: 0, skipped: drafts.length };
+
+  const snapshot = await getFinanceSnapshot();
+  const config = snapshot.configs.find((c) => c.pool === input.pool);
+  const itemById = new Map(snapshot.collectionItems.map((i) => [i.id, i]));
+  const collectionById = new Map(snapshot.collections.map((c) => [c.id, c]));
+  // Only trust a dues match that is still unpaid in an open collection; otherwise it imports as plain income.
+  const dues = new Map<string, { itemId: string; status: "owed" | "paid" | "waived"; name: string; collectionName: string; kind: CollectionKind }>();
+  for (const d of fresh) {
+    const item = d.collection_item_id ? itemById.get(d.collection_item_id) : undefined;
+    const collection = item ? collectionById.get(item.collection_id) : undefined;
+    if (!item || !collection || collection.closed || d.type !== "income") continue;
+    if (effectiveStatus(item, snapshot.entries) !== "owed" || toCents(item.amount) !== toCents(d.amount)) continue;
+    dues.set(d.external_id, { itemId: item.id, status: item.status, name: item.name, collectionName: collection.name, kind: collection.kind });
+  }
+
+  const { data: inserted, error } = await supabase
+    .from("finance_entries")
+    .insert(
+      fresh.map((d) => {
+        const due = dues.get(d.external_id);
+        return {
+          external_id: d.external_id,
+          date: d.date,
+          type: d.type,
+          pool: input.pool,
+          amount: d.amount,
+          counterparty_name: d.counterparty_name,
+          method: "venmo" as const,
+          category: due ? categoryForKind(due.kind) : d.category,
+          description: due ? `${due.collectionName}: ${due.name}` : d.description,
+          // Rows from before the pool opened are already inside its opening balance.
+          is_history: !!config && d.date < config.counts_from,
+          created_by: denied.profile.id,
+        };
+      }),
+    )
+    .select("id, external_id");
+  if (error) {
+    return { error: error.code === "23505" ? "Some of those were just imported. Reload and try again." : error.message };
+  }
+
+  let duesMarked = 0;
+  for (const row of inserted ?? []) {
+    const due = dues.get(row.external_id ?? "");
+    if (!due) continue;
+    const draft = fresh.find((d) => d.external_id === row.external_id)!;
+    const { data: flipped } = await supabase
+      .from("finance_collection_items")
+      .update({ status: "paid", entry_id: row.id, paid_date: draft.date })
+      .eq("id", due.itemId)
+      .eq("status", due.status)
+      .select("id");
+    if (flipped && flipped.length > 0) duesMarked++;
+  }
+
+  await logAudit(denied.profile.id, "finance.venmo_imported", "Venmo statement", `${fresh.length} rows${duesMarked ? `, ${duesMarked} dues marked paid` : ""}`);
+  refresh();
+  return { imported: fresh.length, skipped: drafts.length - fresh.length, duesMarked };
+}
+
+/** Which of these Venmo ids are already in the ledger, so the preview can say so. Quietly empty if the lookup isn't possible yet. */
+export async function checkVenmoImported(ids: string[]): Promise<string[]> {
+  const denied = await requireExec();
+  if (denied.error || ids.length === 0 || ids.length > 2000) return [];
+  const supabase = await createClient();
+  try {
+    const rows = await fetchInChunks<{ external_id: string | null }>(
+      ids.map((id) => `venmo:${id}`),
+      (chunk, from, to) => supabase.from("finance_entries").select("external_id").in("external_id", chunk).order("id").range(from, to),
+    );
+    return rows.flatMap((r) => (r.external_id ? [r.external_id] : []));
+  } catch {
+    return [];
+  }
+}
+
+/** Puts income and expense entries into a project (or takes them out with null). Reporting only: no balance changes. */
+export async function setEntryProject(entryIds: string[], projectId: string | null): Promise<ActionResult & { changed?: number }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (entryIds.length === 0) return { error: "Pick at least one entry." };
+
+  const supabase = await createClient();
+  let projectName = "No project";
+  if (projectId) {
+    const { data: project } = await supabase.from("finance_projects").select("name").eq("id", projectId).maybeSingle();
+    if (!project) return { error: "That project doesn't exist." };
+    projectName = project.name;
+  }
+
+  let changed = 0;
+  const failed = await runInChunks(entryIds, async (chunk) => {
+    const res = await supabase
+      .from("finance_entries")
+      .update({ project_id: projectId })
+      .in("id", chunk)
+      .in("type", ["income", "expense"])
+      .select("id");
+    changed += res.data?.length ?? 0;
+    return res;
+  });
+  if (failed) return { error: failed.message };
+  if (changed === 0) return { error: "Only money received or spent can go in a project." };
+
+  await logAudit(denied.profile.id, "finance.project_assigned", projectName, `${changed} entries`);
+  refresh();
+  return { changed };
+}
+
 export async function createProject(input: {
   name: string;
-  kind: "fundraiser" | "event" | "other";
+  kind: "fundraiser" | "event" | "client" | "other";
   event_date: string | null;
 }): Promise<ActionResult> {
   const denied = await requireExec();
@@ -349,7 +508,7 @@ export async function createProject(input: {
   const name = input.name.trim();
   if (!name) return { error: "Give it a name." };
   if (name.length > 80) return { error: "Keep the name under 80 characters." };
-  if (!["fundraiser", "event", "other"].includes(input.kind)) return { error: "Pick a type." };
+  if (!["fundraiser", "event", "client", "other"].includes(input.kind)) return { error: "Pick a type." };
   if (input.event_date && !/^\d{4}-\d{2}-\d{2}$/.test(input.event_date)) return { error: "Pick a valid date." };
 
   const supabase = await createClient();
@@ -873,7 +1032,8 @@ export async function autoCategorizeEntries(): Promise<ActionResult & { changed?
     changed += ids.length;
   }
 
-  await logAudit(denied.profile.id, "finance.categorized", "Ledger", `${changed} entries`);
+  const detail = [...byCategory].map(([category, ids]) => `${ids.length} ${category}`).join(", ");
+  await logAudit(denied.profile.id, "finance.categorized", "Ledger", `${changed} entries: ${detail}`);
   refresh();
   return { changed };
 }

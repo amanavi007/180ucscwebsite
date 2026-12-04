@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { getReceiptUrls, voidEntry } from "@/actions/finance";
+import { getReceiptUrls, setEntryProject, voidEntry } from "@/actions/finance";
 import { formatDateLong, getOrgTodayDateString } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { POOL_LABELS, type LedgerEntry } from "@/lib/finance/types";
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PoolChip } from "../pool-chip";
+import { SimpleSelect } from "../simple-select";
 
 export const TYPE_LABELS: Record<LedgerEntry["type"], string> = {
   income: "Received",
@@ -57,6 +58,7 @@ export function EntryPanel({
   owedCents,
   settled,
   receiptCount,
+  projects,
   onClose,
 }: {
   entry: LedgerEntry | null;
@@ -67,6 +69,8 @@ export function EntryPanel({
   settled: { description: string; amount: number }[];
   /** How many receipt files are attached to this entry. */
   receiptCount: number;
+  /** Projects an entry can be filed under. */
+  projects: { id: string; name: string }[];
   onClose: () => void;
 }) {
   const [confirm, dialog] = useConfirm();
@@ -107,6 +111,15 @@ export function EntryPanel({
       setVoiding(false);
       setReason("");
       onClose();
+    });
+  }
+
+  function changeProject(value: string) {
+    if (!entry) return;
+    startTransition(async () => {
+      const result = await setEntryProject([entry.id], value === "none" ? null : value);
+      if (result.error) toast.error(result.error);
+      else toast.success(value === "none" ? "Taken out of its project." : "Moved to the project.");
     });
   }
 
@@ -156,6 +169,18 @@ export function EntryPanel({
                   {entry.counterparty_member_id && <Row label="Member">{personName(entry.counterparty_member_id)}</Row>}
                   {entry.category && <Row label="Category">{entry.category}</Row>}
                   {entry.method && <Row label="Paid by">{METHOD_LABELS[entry.method]}</Row>}
+                  {(entry.type === "income" || entry.type === "expense") && projects.length > 0 && (
+                    <Row label="Project">
+                      <SimpleSelect
+                        value={entry.project_id ?? "none"}
+                        onChange={changeProject}
+                        options={[{ value: "none", label: "None" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+                        placeholder="None"
+                        label="Project"
+                        className="w-44"
+                      />
+                    </Row>
+                  )}
                   {entry.someca_verdict && (
                     <Row label="SOMeCA check">
                       <Badge variant={{ ok: "ok", not_eligible: "bad", ask_advisor: "warn", unsure: "muted" }[entry.someca_verdict] as "ok" | "bad" | "warn" | "muted"}>

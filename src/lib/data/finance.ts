@@ -53,7 +53,7 @@ export interface FinanceCollection {
 export interface FinanceProject {
   id: string;
   name: string;
-  kind: "fundraiser" | "event" | "other";
+  kind: "fundraiser" | "event" | "client" | "other";
   event_date: string | null;
   closed: boolean;
 }
@@ -153,23 +153,41 @@ export function currentHolder(custody: CustodyRecord[], pool: Pool): CustodyReco
 const OLD_OWED_DAYS = 14;
 const STALE_RECONCILE_DAYS = 30;
 
-/** Counts for the admin "needs attention" list. */
-export async function getFinanceAttentionCounts(): Promise<{
+type AttentionCounts = {
   financeNeedsPool: number;
   financeOwedOld: number;
   financeStale: number;
   financeUnsigned: number;
   financeUnpaid: number;
-}> {
-  const snap = await getFinanceSnapshot();
+};
+
+/**
+ * Counts for the admin "needs attention" list. The database counts them (one cheap query). Until the
+ * finance_attention_counts migration is applied, falls back to counting in code from the whole ledger.
+ */
+export async function getFinanceAttentionCounts(): Promise<AttentionCounts> {
+  const today = getOrgTodayDateString();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("finance_attention_counts", {
+    p_today: today,
+    p_owed_days: OLD_OWED_DAYS,
+    p_stale_days: STALE_RECONCILE_DAYS,
+  });
+  if (!error && data && typeof data === "object" && !Array.isArray(data)) {
+    const n = (key: string) => Number((data as Record<string, unknown>)[key] ?? 0) || 0;
+    return { financeNeedsPool: n("needs_pool"), financeOwedOld: n("owed_old"), financeStale: n("stale"), financeUnsigned: n("unsigned"), financeUnpaid: n("unpaid") };
+  }
+  return countAttentionInCode(await getFinanceSnapshot(), today);
+}
+
+function countAttentionInCode(snap: FinanceSnapshot, today: string): AttentionCounts {
   const { entries, allocations } = snap;
   const financeNeedsPool = entries.filter(isNeedsPool).length;
-  const cutoff = new Date(Date.now() - OLD_OWED_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const cutoff = new Date(Date.parse(`${today}T00:00:00Z`) - OLD_OWED_DAYS * 86_400_000).toISOString().slice(0, 10);
   let financeOwedOld = 0;
   for (const list of computeOwed(entries, allocations).values()) {
     financeOwedOld += list.filter((o) => o.expense.date < cutoff).length;
   }
-  const today = getOrgTodayDateString();
   const financeStale = snap.configs.filter((c) => daysSinceReconciled(c, snap.reconciliations, today) > STALE_RECONCILE_DAYS).length;
   const financeUnsigned = snap.reconciliations.filter((r) => !r.signed_off_by).length;
   let financeUnpaid = 0;

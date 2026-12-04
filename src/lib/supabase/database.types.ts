@@ -870,6 +870,7 @@ export interface Database {
           description: string;
           voided_at: string | null;
           is_history: boolean;
+          external_id: string | null;
           voided_by: string | null;
           void_reason: string | null;
           project_id: string | null;
@@ -894,6 +895,7 @@ export interface Database {
           description?: string;
           voided_at?: string | null;
           is_history?: boolean;
+          external_id?: string | null;
           voided_by?: string | null;
           void_reason?: string | null;
           project_id?: string | null;
@@ -913,8 +915,8 @@ export interface Database {
         Relationships: [];
       };
       finance_projects: {
-        Row: { id: string; name: string; kind: "fundraiser" | "event" | "other"; event_date: string | null; closed: boolean; created_by: string | null; created_at: string };
-        Insert: { id?: string; name: string; kind?: "fundraiser" | "event" | "other"; event_date?: string | null; closed?: boolean; created_by?: string | null; created_at?: string };
+        Row: { id: string; name: string; kind: "fundraiser" | "event" | "client" | "other"; event_date: string | null; closed: boolean; created_by: string | null; created_at: string };
+        Insert: { id?: string; name: string; kind?: "fundraiser" | "event" | "client" | "other"; event_date?: string | null; closed?: boolean; created_by?: string | null; created_at?: string };
         Update: Partial<Database["public"]["Tables"]["finance_projects"]["Insert"]>;
         Relationships: [];
       };
@@ -1794,6 +1796,10 @@ export interface Database {
       };
     };
     Functions: {
+      finance_attention_counts: {
+        Args: { p_today: string; p_owed_days?: number; p_stale_days?: number };
+        Returns: Record<string, number>;
+      };
       claim_outreach_agent_tasks: {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["outreach_discovery_candidates"]["Row"][];
