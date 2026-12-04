@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { autoCategorizeEntries } from "@/actions/finance";
 import { guessCategory } from "@/lib/finance/categorize";
-import { groupEntries, type QuarterSpan } from "@/lib/finance/ledger-group";
+import { splitByQuarter } from "@/lib/finance/ledger-eras";
+import { groupEntries, type LedgerItem, type QuarterSpan } from "@/lib/finance/ledger-group";
 import { formatDateParts } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { filterEntries } from "@/lib/finance/ledger-filter";
@@ -51,6 +53,7 @@ const TYPE_FILTERS = [
 export function LedgerView({
   entries,
   quarters,
+  currentQuarterStart,
   people,
   owedByExpense,
   settledByPayback,
@@ -66,6 +69,8 @@ export function LedgerView({
 }: {
   entries: LedgerEntry[];
   quarters: QuarterSpan[];
+  /** First day of the active quarter; older entries fold into closed sections. Null = show everything. */
+  currentQuarterStart: string | null;
   people: { id: string; name: string; archived: boolean }[];
   /** Cents still owed, by fronted expense id. */
   owedByExpense: Record<string, number>;
@@ -108,11 +113,99 @@ export function LedgerView({
   const personName = (id: string | null) => (id ? (names.get(id) ?? "Unknown") : null);
   const rows = useMemo(() => filterEntries(entries, { pool, type, q, showVoided, project: project?.id ?? "all" }), [entries, pool, type, q, showVoided, project]);
   const items = useMemo(() => groupEntries(rows, quarters), [rows, quarters]);
+  const { current: currentItems, older } = useMemo(() => splitByQuarter(items, quarters, currentQuarterStart), [items, quarters, currentQuarterStart]);
+  const [openQuarters, setOpenQuarters] = useState<string[]>([]);
+  // A search or filter should find older entries too, so those sections open themselves.
+  const searching = q.trim() !== "" || pool !== "all" || type !== "all" || !!project;
   const openGroup = items.find((i) => i.kind === "group" && i.key === groupKey);
   const opened = entries.find((e) => e.id === openId) ?? null;
   const uncategorized = useMemo(
     () => entries.filter((e) => (!e.category || e.category === "Other") && guessCategory(`${e.description} ${e.counterparty_name ?? ""}`)).length,
     [entries],
+  );
+
+  const renderItem = (item: LedgerItem) => {
+                if (item.kind === "group") return <GroupRow key={item.key} group={item} onOpen={() => setGroupKey(item.key)} />;
+                const e = item.entry;
+                const parts = formatDateParts(e.date);
+                const sign = e.type === "income" ? "+" : e.type === "transfer" ? "" : "−";
+                const fronter = personName(e.fronted_by);
+                const owed = owedByExpense[e.id] ?? 0;
+                return (
+                  <TableRow
+                    key={e.id}
+                    data-state={openId === e.id ? "selected" : undefined}
+                    className={`cursor-pointer ${e.voided_at ? "text-muted-foreground line-through" : ""}`}
+                    onClick={() => setOpenId(e.id)}
+                  >
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      {parts.month} {parts.day}
+                    </TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        className="text-left font-semibold outline-none focus-visible:underline"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          setOpenId(e.id);
+                        }}
+                      >
+                        {e.description || TYPE_LABELS[e.type]}
+                      </button>
+                      <p className="text-xs text-muted-foreground">
+                        {[fronter ? `Paid by ${fronter}` : null, e.counterparty_name, e.project_id ? projects.find((p) => p.id === e.project_id)?.name : null, e.counterparty_member_id ? personName(e.counterparty_member_id) : null]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </TableCell>
+                    <TableCell>{e.category ?? ""}</TableCell>
+                    <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
+                      {sign}
+                      {formatMoney(toCents(e.amount))}
+                    </TableCell>
+                    <TableCell>
+                      {e.type === "transfer" ? (
+                        <span className="whitespace-nowrap">
+                          {e.pool ? POOL_LABELS[e.pool] : ''} → {e.to_pool ? POOL_LABELS[e.to_pool] : ''}
+                        </span>
+                      ) : fronter ? (
+                        <span className="text-muted-foreground">—</span>
+                      ) : (
+                        <PoolChip pool={e.pool} />
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {e.voided_at ? (
+                        <Badge variant="muted">Voided</Badge>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {fronter && <Badge variant={owed > 0 ? "warn" : "ok"}>{owed > 0 ? `Owed ${formatMoney(owed)}` : "Paid back"}</Badge>}
+                          {e.type === "expense" && !receiptCounts[e.id] && !e.is_history && <Badge variant="muted">No receipt</Badge>}
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+  };
+
+  const table = (list: LedgerItem[], bare = false) => (
+        <div className={bare ? "overflow-x-auto" : "overflow-x-auto rounded-[22px] border bg-card"}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>What</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Pool</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map(renderItem)}
+            </TableBody>
+          </Table>
+        </div>
   );
 
   return (
@@ -202,96 +295,48 @@ export function LedgerView({
         <ListSearch value={q} onChange={setQ} placeholder="Search the ledger" className="ml-auto w-56" />
       </div>
 
-      {items.length === 0 ? (
+      {entries.length === 0 || items.length === 0 ? (
         <p className="rounded-[22px] border bg-card px-6 py-10 text-center text-muted-foreground">
           {entries.length === 0 ? "Nothing here yet. Add an entry, or import the old spreadsheet." : "Nothing matches those filters."}
         </p>
+      ) : currentItems.length === 0 ? (
+        <p className="rounded-[22px] border bg-card px-6 py-6 text-center text-muted-foreground">Nothing in this quarter yet.</p>
       ) : (
-        <div className="overflow-x-auto rounded-[22px] border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>What</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Pool</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.slice(0, limit).map((item) => {
-                if (item.kind === "group") return <GroupRow key={item.key} group={item} onOpen={() => setGroupKey(item.key)} />;
-                const e = item.entry;
-                const parts = formatDateParts(e.date);
-                const sign = e.type === "income" ? "+" : e.type === "transfer" ? "" : "−";
-                const fronter = personName(e.fronted_by);
-                const owed = owedByExpense[e.id] ?? 0;
-                return (
-                  <TableRow
-                    key={e.id}
-                    data-state={openId === e.id ? "selected" : undefined}
-                    className={`cursor-pointer ${e.voided_at ? "text-muted-foreground line-through" : ""}`}
-                    onClick={() => setOpenId(e.id)}
-                  >
-                    <TableCell className="whitespace-nowrap tabular-nums">
-                      {parts.month} {parts.day}
-                    </TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        className="text-left font-semibold outline-none focus-visible:underline"
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setOpenId(e.id);
-                        }}
-                      >
-                        {e.description || TYPE_LABELS[e.type]}
-                      </button>
-                      <p className="text-xs text-muted-foreground">
-                        {[fronter ? `Paid by ${fronter}` : null, e.counterparty_name, e.project_id ? projects.find((p) => p.id === e.project_id)?.name : null, e.counterparty_member_id ? personName(e.counterparty_member_id) : null]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </TableCell>
-                    <TableCell>{e.category ?? ""}</TableCell>
-                    <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
-                      {sign}
-                      {formatMoney(toCents(e.amount))}
-                    </TableCell>
-                    <TableCell>
-                      {e.type === "transfer" ? (
-                        <span className="whitespace-nowrap">
-                          {e.pool ? POOL_LABELS[e.pool] : ''} → {e.to_pool ? POOL_LABELS[e.to_pool] : ''}
-                        </span>
-                      ) : fronter ? (
-                        <span className="text-muted-foreground">—</span>
-                      ) : (
-                        <PoolChip pool={e.pool} />
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {e.voided_at ? (
-                        <Badge variant="muted">Voided</Badge>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {fronter && <Badge variant={owed > 0 ? "warn" : "ok"}>{owed > 0 ? `Owed ${formatMoney(owed)}` : "Paid back"}</Badge>}
-                          {e.type === "expense" && !receiptCounts[e.id] && !e.is_history && <Badge variant="muted">No receipt</Badge>}
-                        </div>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        table(currentItems.slice(0, limit))
       )}
 
-      {items.length > limit && (
+      {older.length > 0 && (
+        <section className="space-y-2" aria-label="Earlier quarters">
+          <h2 className="text-sm font-semibold text-muted-foreground">Earlier quarters</h2>
+          {older.map((o) => {
+            const open = searching || openQuarters.includes(o.name);
+            return (
+              <div key={o.name} className="rounded-[22px] border bg-card">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  className="flex w-full items-center gap-3 px-5 py-3 text-left"
+                  onClick={() => setOpenQuarters((cur) => (cur.includes(o.name) ? cur.filter((n) => n !== o.name) : [...cur, o.name]))}
+                >
+                  <ChevronRight className={`size-4 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden />
+                  <span className="font-semibold">{o.name}</span>
+                  <Badge variant="muted">Closed</Badge>
+                  <span className="ml-auto text-sm text-muted-foreground">
+                    {o.count} {o.count === 1 ? "entry" : "entries"} · net {o.netCents < 0 ? "−" : "+"}
+                    {formatMoney(Math.abs(o.netCents))}
+                  </span>
+                </button>
+                {open && <div className="border-t">{table(o.items, true)}</div>}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {currentItems.length > limit && (
         <div className="text-center">
           <Button variant="outline" onClick={() => setLimit((l) => l + PAGE)}>
-            Show {Math.min(PAGE, items.length - limit)} more
+            Show {Math.min(PAGE, currentItems.length - limit)} more
           </Button>
         </div>
       )}

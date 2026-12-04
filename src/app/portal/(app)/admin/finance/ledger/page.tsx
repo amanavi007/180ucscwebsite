@@ -23,6 +23,7 @@ export default async function FinanceLedgerPage() {
   return (
     <LedgerView
       entries={entries}
+      currentQuarterStart={quarters.find((q) => q.is_active)?.start_date ?? null}
       quarters={quarters.map((q) => ({ id: q.id, name: q.name, start: q.start_date, end: q.end_date }))}
       people={people}
       owedByExpense={owedByExpense}
