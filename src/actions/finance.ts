@@ -995,7 +995,7 @@ export interface LedgerRowInput {
   paid_by_id?: string | null;
 }
 
-export const MAX_BULK_ENTRIES = 40;
+const MAX_BULK_ENTRIES = 40;
 
 /** Adds several simple income/expense entries in one transaction: all of them or none. */
 export async function addLedgerEntries(rows: LedgerRowInput[], via = "bulk add"): Promise<ActionResult & { added?: number }> {
