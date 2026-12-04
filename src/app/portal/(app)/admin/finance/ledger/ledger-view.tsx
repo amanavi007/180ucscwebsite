@@ -39,6 +39,7 @@ export function LedgerView({
   owedByExpense,
   settledByPayback,
   unofficialHolderId,
+  countsFrom,
 }: {
   entries: LedgerEntry[];
   people: { id: string; name: string; archived: boolean }[];
@@ -46,6 +47,7 @@ export function LedgerView({
   owedByExpense: Record<string, number>;
   settledByPayback: Record<string, { description: string; amount: number }[]>;
   unofficialHolderId: string | null;
+  countsFrom: string | null;
 }) {
   const [poolParam, setPoolParam] = useUrlParam("pool");
   const [legacyFilter] = useUrlParam("filter");
@@ -195,7 +197,7 @@ export function LedgerView({
         people={people.filter((p) => !p.archived)}
         unofficialHolderId={unofficialHolderId}
       />
-      <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} countsFrom={countsFrom} />
       <EntryPanel
         entry={opened}
         personName={personName}

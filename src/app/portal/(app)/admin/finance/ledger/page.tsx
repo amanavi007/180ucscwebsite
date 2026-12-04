@@ -6,7 +6,7 @@ import { LedgerView } from "./ledger-view";
 export const metadata: Metadata = { title: "Finance Ledger" };
 
 export default async function FinanceLedgerPage() {
-  const { entries, allocations, custody, people } = await getFinanceSnapshot();
+  const { configs, entries, allocations, custody, people } = await getFinanceSnapshot();
 
   const owedByExpense: Record<string, number> = {};
   for (const list of computeOwed(entries, allocations).values()) {
@@ -25,6 +25,7 @@ export default async function FinanceLedgerPage() {
       people={people}
       owedByExpense={owedByExpense}
       settledByPayback={settledByPayback}
+      countsFrom={configs.find((c) => c.pool === "unofficial")?.counts_from ?? null}
       unofficialHolderId={currentHolder(custody, "unofficial")?.holder_id ?? null}
     />
   );
