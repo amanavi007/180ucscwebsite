@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { NavPendingWatcher } from "@/components/nav-loading";
+import { AssistantDrawer } from "@/components/assistant/assistant-drawer";
 import { cn } from "@/lib/utils";
 import { SidebarNav } from "./sidebar-nav";
 import { NotificationBell } from "./notification-bell";
@@ -91,6 +93,11 @@ export function AppShell({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const pathname = usePathname();
+  // Home is the assistant, full size, so the side panel is for every other page.
+  const onHome = pathname === "/portal";
+  const assistantShown = assistantOpen && !onHome;
   // The sidebar is always minimized at rest -- there's no pinned/expanded
   // state anymore. Hovering it reveals a floating full-width preview over
   // the page content; moving away snaps it back.
@@ -116,6 +123,10 @@ export function AppShell({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCommandOpen((o) => !o);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setAssistantOpen((o) => !o);
       }
     }
     function onOpenRequest() {
@@ -216,6 +227,20 @@ export function AppShell({
             >
               <Search className="size-4.5" />
             </Button>
+            {!onHome && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setAssistantOpen((o) => !o)}
+                aria-label={assistantShown ? "Close the assistant" : "Open the assistant"}
+                aria-expanded={assistantShown}
+                className="gap-2 px-2"
+              >
+                <Image src="/logo-icon.png" alt="" aria-hidden width={987} height={1006} className="h-6 w-auto" />
+                <span className="hidden text-sm font-medium lg:inline">Assistant</span>
+                <kbd className="hidden rounded-md border border-border px-1.5 py-0.5 font-mono text-xs text-muted-foreground xl:inline">⌘J</kbd>
+              </Button>
+            )}
             <NotificationBell />
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -253,6 +278,13 @@ export function AppShell({
 
         <main className="min-h-0 flex-1 overflow-y-auto p-4 md:px-10 md:py-8">{children}</main>
       </div>
+
+      <AssistantDrawer
+        open={assistantShown}
+        onClose={() => setAssistantOpen(false)}
+        firstName={name.split(" ")[0]}
+        hint={isExec && pathname.startsWith("/portal/admin/finance") ? "Paste receipts, Venmo messages or a list of purchases and I'll draft the ledger entries for you to approve." : undefined}
+      />
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" className="w-64 bg-sidebar p-0 text-sidebar-foreground">

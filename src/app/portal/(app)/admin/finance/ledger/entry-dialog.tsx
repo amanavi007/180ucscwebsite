@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { FileText, Loader2, Paperclip, Sparkles, X } from "lucide-react";
+import { ChevronDown, FileText, Loader2, Paperclip, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { checkEligibilityAction, createEntry, extractReceiptAction, parseEntryTextAction, type ReceiptFileRef } from "@/actions/finance";
 import { getOrgTodayDateString } from "@/lib/date";
@@ -84,6 +84,8 @@ export function EntryDialog({
   const [note, setNote] = useState("");
   const [noteBusy, setNoteBusy] = useState(false);
   const [noteMsg, setNoteMsg] = useState<string | null>(null);
+  const [showNote, setShowNote] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
   const checkedFor = useRef("");
@@ -124,6 +126,8 @@ export function EntryDialog({
     checkedFor.current = "";
     setNote("");
     setNoteMsg(null);
+    setShowNote(false);
+    setShowMore(false);
     setError(null);
   }
 
@@ -264,37 +268,20 @@ export function EntryDialog({
     });
   }
 
+  const projectName = projects.find((p) => p.id === project)?.name;
+  // The extra fields open on their own once something filled them (a receipt, a note), so nothing is hidden that has content.
+  const filledExtras = !!who.trim() || !!category || method !== "none";
+  const moreOpen = showMore || filledExtras;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{plan ? "Turn this plan into an expense" : "Add an entry"}</DialogTitle>
           <DialogDescription>Record money that already moved. Nothing here sends money.</DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[65dvh] space-y-4 overflow-y-auto pr-1">
-          {!plan && (
-            <div className="space-y-2 rounded-[18px] border bg-muted/40 p-3">
-              <Label htmlFor="entry-note">Describe it, or paste a Venmo or Zelle message</Label>
-              <Textarea
-                id="entry-note"
-                rows={2}
-                maxLength={1000}
-                className="max-h-32"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Priya paid $60 for her jacket on Venmo yesterday"
-              />
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="button" variant="outline" size="sm" disabled={noteBusy || note.trim().length < 4} onClick={fillFromText}>
-                  {noteBusy ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
-                  {noteBusy ? "Reading…" : "Fill the form"}
-                </Button>
-                {noteMsg && <p className="text-sm text-muted-foreground">{noteMsg}</p>}
-              </div>
-            </div>
-          )}
-
+        <div className="max-h-[65dvh] min-w-0 space-y-5 overflow-y-auto px-0.5 pr-1.5">
           <div className="flex flex-wrap gap-2" role="group" aria-label="What kind of entry">
             <FilterChip selected={kind === "expense"} onClick={() => chooseKind("expense")}>
               Spent
@@ -307,47 +294,25 @@ export function EntryDialog({
             </FilterChip>
           </div>
 
-          {kind === "expense" && (
-            <div className="space-y-2">
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/*,.heic,.heif,application/pdf"
-                className="sr-only"
-                aria-label="Upload a receipt"
-                onChange={(e) => addReceipt(e.target.files?.[0])}
-              />
-              <Button type="button" variant="outline" size="sm" disabled={receiptBusy || receipts.length >= 5} onClick={() => fileInput.current?.click()}>
-                {receiptBusy ? <Loader2 className="animate-spin" aria-hidden /> : <Paperclip aria-hidden />}
-                {receiptBusy ? "Reading the receipt…" : "Upload a receipt"}
-              </Button>
-              {receipts.length > 0 && (
-                <ul className="flex flex-wrap gap-2">
-                  {receipts.map((r) => (
-                    <li key={r.path} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold">
-                      <FileText className="size-3.5 shrink-0" aria-hidden />
-                      <span className="truncate">{r.file_name}</span>
-                      <button type="button" aria-label={`Remove ${r.file_name}`} onClick={() => removeReceipt(r.path)} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        <X className="size-3.5" aria-hidden />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {receiptNote && <p className="text-sm text-muted-foreground">{receiptNote}</p>}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
+          {/* The basics: what most entries need and nothing else. */}
+          <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="entry-amount">Amount</Label>
-              <Input id="entry-amount" inputMode="decimal" placeholder="$0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input
+                id="entry-amount"
+                inputMode="decimal"
+                placeholder="$0.00"
+                className="h-12 text-2xl font-heading font-extrabold tabular-nums"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="entry-date">Date</Label>
               <Input
                 id="entry-date"
                 type="date"
+                className="h-12"
                 value={date}
                 onChange={(e) => {
                   setDate(e.target.value);
@@ -377,7 +342,7 @@ export function EntryDialog({
                   eligibility && (
                     <>
                       <Badge variant={VERDICT_VARIANT[eligibility.verdict]}>SOMeCA: {VERDICT_LABELS[eligibility.verdict]}</Badge>
-                      <span className="min-w-0 flex-1 text-muted-foreground">{eligibility.reason}</span>
+                      <span className="min-w-0 flex-1 break-words text-muted-foreground">{eligibility.reason}</span>
                     </>
                   )
                 )}
@@ -390,6 +355,7 @@ export function EntryDialog({
             )}
           </div>
 
+          {/* Where the money was: the one choice that changes the books. */}
           {kind === "expense" && (
             <div className="space-y-2">
               <Label>Who paid?</Label>
@@ -452,41 +418,126 @@ export function EntryDialog({
             )
           )}
 
+          {/* Optional detail, folded away until wanted (or until a receipt or note filled it). */}
           {kind !== "transfer" && (
-            <>
-              <div className="space-y-1.5">
-                <Label htmlFor="entry-who">{kind === "income" ? "From (optional)" : "Paid to (optional)"}</Label>
-                <Input id="entry-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder={kind === "income" ? "A client, Karan…" : "Costco, Staples…"} />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Category</Label>
-                  <SimpleSelect
-                    value={category}
-                    onChange={setCategory}
-                    placeholder="Pick one"
-                    label="Category"
-                    options={FINANCE_CATEGORIES.map((c) => ({ value: c, label: c }))}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>How it was paid</Label>
-                  <SimpleSelect value={method} onChange={setMethod} options={METHODS} placeholder="Not recorded" label="Payment method" />
-                </div>
-              </div>
-              {projects.length > 0 && (
-                <div className="space-y-1.5">
-                  <Label>Fundraiser or event (optional)</Label>
-                  <SimpleSelect
-                    value={project || "none"}
-                    onChange={(v) => setProject(v === "none" ? "" : v)}
-                    placeholder="None"
-                    label="Fundraiser or event"
-                    options={[{ value: "none", label: "None" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
-                  />
+            <div className="space-y-3">
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                aria-controls="entry-more"
+                onClick={() => setShowMore(!moreOpen)}
+                disabled={filledExtras}
+                className="flex items-center gap-1.5 rounded-md text-sm font-semibold text-link outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:text-muted-foreground"
+              >
+                <ChevronDown className={`size-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} aria-hidden />
+                {moreOpen ? "Details" : "Add details"}
+                {!moreOpen && <span className="font-normal text-muted-foreground">(paid to, category, how it was paid{projects.length > 0 ? ", project" : ""})</span>}
+              </button>
+              {!moreOpen && projectName && <p className="text-sm text-muted-foreground">Goes in {projectName}.</p>}
+              {moreOpen && (
+                <div id="entry-more" className="space-y-3 rounded-[18px] border bg-card p-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="entry-who">{kind === "income" ? "From" : "Paid to"}</Label>
+                    <Input id="entry-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder={kind === "income" ? "A client, Karan…" : "Costco, Staples…"} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="min-w-0 space-y-1.5">
+                      <Label>Category</Label>
+                      <SimpleSelect
+                        value={category}
+                        onChange={setCategory}
+                        placeholder="Pick one for me"
+                        label="Category"
+                        options={FINANCE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <Label>How it was paid</Label>
+                      <SimpleSelect value={method} onChange={setMethod} options={METHODS} placeholder="Not recorded" label="Payment method" />
+                    </div>
+                  </div>
+                  {projects.length > 0 && (
+                    <div className="space-y-1.5">
+                      <Label>Fundraiser or event</Label>
+                      <SimpleSelect
+                        value={project || "none"}
+                        onChange={(v) => setProject(v === "none" ? "" : v)}
+                        placeholder="None"
+                        label="Fundraiser or event"
+                        options={[{ value: "none", label: "None" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+                      />
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">Leave category empty and it is guessed from the description.</p>
                 </div>
               )}
-            </>
+            </div>
+          )}
+
+          {/* Shortcuts that fill the form for you: quiet, and out of the way until wanted. */}
+          {(kind === "expense" || !plan) && (
+            <div className="space-y-3 border-t pt-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-muted-foreground">Skip the typing:</span>
+                {kind === "expense" && (
+                  <>
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      accept="image/*,.heic,.heif,application/pdf"
+                      className="sr-only"
+                      aria-label="Upload a receipt"
+                      onChange={(e) => addReceipt(e.target.files?.[0])}
+                    />
+                    <Button type="button" variant="outline" size="sm" disabled={receiptBusy || receipts.length >= 5} onClick={() => fileInput.current?.click()}>
+                      {receiptBusy ? <Loader2 className="animate-spin" aria-hidden /> : <Paperclip aria-hidden />}
+                      {receiptBusy ? "Reading the receipt…" : "Upload a receipt"}
+                    </Button>
+                  </>
+                )}
+                {!plan && (
+                  <Button type="button" variant="outline" size="sm" aria-expanded={showNote} onClick={() => setShowNote(!showNote)}>
+                    <Sparkles aria-hidden />
+                    Paste a note
+                  </Button>
+                )}
+              </div>
+              {kind === "expense" && receipts.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {receipts.map((r) => (
+                    <li key={r.path} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold">
+                      <FileText className="size-3.5 shrink-0" aria-hidden />
+                      <span className="truncate">{r.file_name}</span>
+                      <button type="button" aria-label={`Remove ${r.file_name}`} onClick={() => removeReceipt(r.path)} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <X className="size-3.5" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {receiptNote && <p className="text-sm text-muted-foreground">{receiptNote}</p>}
+              {!plan && showNote && (
+                <div className="space-y-2">
+                  <Label htmlFor="entry-note">Describe it, or paste a Venmo or Zelle message</Label>
+                  <Textarea
+                    id="entry-note"
+                    rows={2}
+                    maxLength={1000}
+                    className="max-h-32"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Priya paid $60 for her jacket on Venmo yesterday"
+                  />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button type="button" variant="outline" size="sm" disabled={noteBusy || note.trim().length < 4} onClick={fillFromText}>
+                      {noteBusy ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
+                      {noteBusy ? "Reading…" : "Fill the form"}
+                    </Button>
+                    {noteMsg && <p className="text-sm text-muted-foreground">{noteMsg}</p>}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {error && (

@@ -29,10 +29,16 @@ export function ChatPanel({
   greeting,
   firstName,
   execUsage,
+  compact = false,
+  hint,
 }: {
   greeting: string;
   firstName: string;
   execUsage: { used: number; cap: number } | null;
+  /** The narrow side-panel version: a short intro instead of the big greeting, and no page heading. */
+  compact?: boolean;
+  /** One line of what to try, shown in the compact intro. */
+  hint?: string;
 }) {
   // Mutable holder (not a ref) so the transport closures below stay lint-clean.
   const [thread] = useState(() => new ThreadHolder(null));
@@ -86,7 +92,7 @@ export function ChatPanel({
 
   const composer = (
     <form
-      className={cn("w-full", started ? "mx-auto max-w-2xl" : "max-w-xl")}
+      className={cn("w-full", compact ? "max-w-none" : started ? "mx-auto max-w-2xl" : "max-w-xl")}
       onSubmit={(e) => {
         e.preventDefault();
         submit(input);
@@ -143,7 +149,32 @@ export function ChatPanel({
         </div>
       )}
 
-      {!started ? (
+      {!started && compact ? (
+        <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 pb-2">
+          <div className="space-y-1.5">
+            <p className="font-display text-3xl leading-none tracking-tight">
+              Hi, <span className="text-link">{firstName}.</span>
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Ask about your projects, tasks and events. For changes, I&apos;ll propose them and you approve.
+            </p>
+            {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+          </div>
+          {composer}
+          <div className="flex flex-wrap gap-2">
+            {SUGGESTIONS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => submit(s)}
+                className="rounded-full border bg-background/60 px-3.5 py-1.5 text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : !started ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-2 text-center [background:radial-gradient(ellipse_60%_45%_at_50%_62%,color-mix(in_oklab,var(--primary)_14%,transparent),transparent_70%)]">
           <div className="space-y-3">
             <h1 className="font-display text-5xl leading-[0.95] tracking-tight sm:text-7xl">
