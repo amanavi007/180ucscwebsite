@@ -2,7 +2,14 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { removeOnboardingJc, removeOnboardingJcs, restoreOnboardingJc } from "@/actions/jc-onboarding";
+import {
+  makeJcsConsultants,
+  matchJcChapterEmails,
+  removeOnboardingJc,
+  removeOnboardingJcs,
+  restoreOnboardingJc,
+  setJcChapterEmail,
+} from "@/actions/jc-onboarding";
 import type { OnboardingData } from "@/lib/data/onboarding";
 import {
   computeOnboardingStats,
@@ -12,14 +19,102 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PersonAvatar } from "@/components/person-avatar";
 import { useConfirm } from "@/components/confirm-dialog";
 
-export function RosterTab({ data, thresholds }: { data: OnboardingData; thresholds: OnboardingThresholds }) {
+function ChapterEmailInput({ id, value }: { id: string; value: string | null }) {
+  const [text, setText] = useState(value ?? "");
+  const [saved, setSaved] = useState(value ?? "");
+  function save() {
+    const next = text.trim().toLowerCase();
+    if (next === saved) return;
+    setJcChapterEmail(id, next).then((result) => {
+      if (result.error) {
+        toast.error(result.error);
+        setText(saved);
+      } else {
+        setSaved(next);
+        setText(next);
+      }
+    });
+  }
+  return (
+    <Input
+      aria-label="180DC email"
+      className="h-8 w-56"
+      placeholder="name@180dc.org"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+function PasteEmailsDialog({ quarterId, open, onOpenChange }: { quarterId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const [text, setText] = useState("");
+  const [pending, startTransition] = useTransition();
+  function submit() {
+    startTransition(async () => {
+      const result = await matchJcChapterEmails(quarterId, text);
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${result.matched} email${result.matched === 1 ? "" : "s"} filled in.`);
+      if (result.unmatched?.length) {
+        toast.error(`No match for: ${result.unmatched.slice(0, 3).join("; ")}${result.unmatched.length > 3 ? "…" : ""}`);
+        setText(result.unmatched.join("\n"));
+      } else {
+        setText("");
+        onOpenChange(false);
+      }
+    });
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Paste 180DC emails</DialogTitle>
+          <DialogDescription>One per line: the JC&apos;s name as on the roster, then their @180dc.org address.</DialogDescription>
+        </DialogHeader>
+        <Textarea
+          aria-label="Names and 180DC emails"
+          rows={8}
+          className="max-h-64 overflow-auto"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={"Maya Chen, maya.chen@180dc.org"}
+          disabled={pending}
+        />
+        <DialogFooter>
+          <Button onClick={submit} disabled={pending || !text.trim()}>
+            Fill in emails
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingData; thresholds: OnboardingThresholds; quarterId: string }) {
   const [pending, startTransition] = useTransition();
   const [confirm, dialog] = useConfirm();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pasteOpen, setPasteOpen] = useState(false);
 
   const rows = useMemo(() => {
     const takenIds = new Set(data.meetings.filter((m) => m.taken).map((m) => m.id));
@@ -66,6 +161,34 @@ export function RosterTab({ data, thresholds }: { data: OnboardingData; threshol
     });
   }
 
+  async function promoteSelected() {
+    const picked = rows.filter((r) => selected.has(r.jc.id) && !r.jc.promotedAt);
+    if (picked.length === 0) {
+      toast.error("Those JCs are already consultants.");
+      return;
+    }
+    const ok = await confirm({
+      title: `Make ${picked.length} ${picked.length === 1 ? "JC" : "JCs"} consultants?`,
+      description:
+        "Creates a portal account for each with their 180DC email and the default password (they reset it at first login). JCs with no 180DC email yet are skipped.",
+      confirmLabel: `Make ${picked.length} consultants`,
+    });
+    if (!ok) return;
+    startTransition(async () => {
+      const result = await makeJcsConsultants(picked.map((r) => r.jc.id));
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      const done = (result.created ?? 0) + (result.linked ?? 0);
+      if (done > 0) toast.success(`${done} now consultant${done === 1 ? "" : "s"} with site access.`);
+      if (result.failed?.length) {
+        toast.error(result.failed.slice(0, 3).map((f) => `${f.name}: ${f.message}`).join(" "));
+      }
+      if (done > 0) setSelected(new Set());
+    });
+  }
+
   function toggle(id: string) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -92,12 +215,21 @@ export function RosterTab({ data, thresholds }: { data: OnboardingData; threshol
   return (
     <div className="space-y-6">
       {dialog}
+      <PasteEmailsDialog quarterId={quarterId} open={pasteOpen} onOpenChange={setPasteOpen} />
+      <div className="flex justify-end">
+        <Button variant="outline" size="sm" onClick={() => setPasteOpen(true)}>
+          Paste 180DC emails
+        </Button>
+      </div>
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-accent px-5 py-3 text-accent-foreground">
           <span className="text-sm font-semibold">{selected.size} selected</span>
           <div className="flex gap-2">
             <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
               Clear selection
+            </Button>
+            <Button size="sm" disabled={pending} onClick={promoteSelected}>
+              Make consultants
             </Button>
             <Button variant="outline" size="sm" disabled={pending} onClick={removeSelected}>
               Remove selected
@@ -117,6 +249,7 @@ export function RosterTab({ data, thresholds }: { data: OnboardingData; threshol
                 />
               </TableHead>
               <TableHead>JC</TableHead>
+              <TableHead>180DC email</TableHead>
               <TableHead className="text-right">Present</TableHead>
               <TableHead className="text-right">Late</TableHead>
               <TableHead className="text-right">Excused</TableHead>
@@ -144,6 +277,16 @@ export function RosterTab({ data, thresholds }: { data: OnboardingData; threshol
                       <div className="truncate text-[13px] text-muted-foreground">{jc.email ?? "No email"}</div>
                     </div>
                   </div>
+                </TableCell>
+                <TableCell>
+                  {jc.promotedAt ? (
+                    <div className="flex flex-col items-start gap-0.5">
+                      <Badge variant="ok">Consultant</Badge>
+                      <span className="text-[13px] text-muted-foreground">{jc.chapterEmail}</span>
+                    </div>
+                  ) : (
+                    <ChapterEmailInput id={jc.id} value={jc.chapterEmail} />
+                  )}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{stats.present}</TableCell>
                 <TableCell className="text-right tabular-nums">{stats.tardy}</TableCell>

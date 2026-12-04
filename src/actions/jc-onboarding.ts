@@ -12,6 +12,8 @@ import { getScoringBundle } from "@/lib/data/recruit-scoring";
 import { RECRUIT_SETTING_KEYS } from "@/lib/recruit-settings";
 import { combinedTotal, meetsCutoff } from "@/lib/recruit";
 import { getActiveQuarter } from "@/lib/data/quarters";
+import { bulkCreateMembers } from "@/actions/members";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { OnboardingMark } from "@/lib/supabase/database.types";
 
 export interface ActionResult {
@@ -396,4 +398,137 @@ export async function fetchJcSessionForDate(date: string): Promise<{ marks: { id
       .filter((r) => !r.jc.removed_at)
       .map((r) => ({ id: r.jc_id, mark: r.mark })),
   };
+}
+
+
+const CHAPTER_EMAIL = /^[^\s@]+@180dc\.org$/i;
+
+/** Save (or clear) one JC's 180DC address. */
+export async function setJcChapterEmail(id: string, email: string): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const value = email.trim().toLowerCase();
+  if (value && !CHAPTER_EMAIL.test(value)) return { error: "Must be a @180dc.org address." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("onboarding_jcs").update({ chapter_email: value || null }).eq("id", id);
+  if (error) return { error: error.message };
+  revalidatePath(PATH);
+  return {};
+}
+
+/**
+ * Paste lines of "Name, name@180dc.org" and fill in each matching JC's 180DC address.
+ * Names match case-insensitively; a line with only an email matches on the JC's personal email.
+ */
+export async function matchJcChapterEmails(
+  quarterId: string,
+  text: string,
+): Promise<ActionResult & { matched?: number; unmatched?: string[] }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const supabase = await createClient();
+  const { data: jcs, error: readError } = await supabase
+    .from("onboarding_jcs")
+    .select("id, name, email")
+    .eq("quarter_id", quarterId)
+    .is("removed_at", null);
+  if (readError) return { error: readError.message };
+
+  const norm = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+  const byName = new Map(jcs.map((j) => [norm(j.name), j.id]));
+  const matches = new Map<string, string>();
+  const unmatched: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const parts = line.split(/[\t,;]/).map((p) => p.trim()).filter(Boolean);
+    const email = parts.find((p) => CHAPTER_EMAIL.test(p))?.toLowerCase();
+    const name = parts.filter((p) => !p.includes("@")).join(" ");
+    const id = name ? byName.get(norm(name)) : undefined;
+    if (!email || !id) {
+      unmatched.push(line);
+      continue;
+    }
+    matches.set(id, email);
+  }
+  for (const [id, email] of matches) {
+    const { error } = await supabase.from("onboarding_jcs").update({ chapter_email: email }).eq("id", id);
+    if (error) return { error: error.message };
+  }
+  if (matches.size > 0) await logAudit(denied.profile.id, "onboarding.chapter_emails_set", undefined, `${matches.size} JC(s)`);
+  revalidatePath(PATH);
+  return { matched: matches.size, unmatched };
+}
+
+/**
+ * End of the JC cycle: create a consultant account (default password, forced reset) for each selected
+ * JC that has a 180DC email, so they get portal access. A JC whose account already exists is just marked done.
+ */
+export async function makeJcsConsultants(
+  ids: string[],
+): Promise<ActionResult & { created?: number; linked?: number; failed?: { name: string; message: string }[] }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (ids.length === 0) return { error: "Select at least one JC." };
+
+  const supabase = await createClient();
+  const { data: jcs, error: readError } = await supabase
+    .from("onboarding_jcs")
+    .select("id, name, chapter_email, promoted_at")
+    .in("id", ids) // in-ok: one onboarding cohort of junior consultants
+    .is("removed_at", null);
+  if (readError) return { error: readError.message };
+
+  const todo = jcs.filter((j) => !j.promoted_at);
+  const failed: { name: string; message: string }[] = [];
+  const ready = todo.filter((j) => {
+    if (j.chapter_email) return true;
+    failed.push({ name: j.name, message: "No 180DC email yet." });
+    return false;
+  });
+  if (ready.length === 0) return { created: 0, linked: 0, failed };
+
+  const admin = createAdminClient();
+  const { data: existing } = await admin
+    .from("profiles")
+    .select("id, email")
+    .in("email", ready.map((j) => j.chapter_email!)); // in-ok: one cohort's addresses
+  const existingByEmail = new Map((existing ?? []).map((p) => [p.email.toLowerCase(), p.id]));
+
+  const fresh = ready.filter((j) => !existingByEmail.has(j.chapter_email!));
+  const result = fresh.length
+    ? await bulkCreateMembers(fresh.map((j) => ({ name: j.name, email: j.chapter_email! })))
+    : { results: [] };
+  if (result.error) return { error: result.error };
+  const createdOk = new Set((result.results ?? []).filter((r) => r.status === "created").map((r) => r.email));
+  for (const r of result.results ?? []) if (r.status === "error") failed.push({ name: r.name, message: r.message ?? "Failed." });
+
+  const { data: profiles } = await admin
+    .from("profiles")
+    .select("id, email")
+    .in("email", ready.map((j) => j.chapter_email!)); // in-ok: one cohort's addresses
+  const idByEmail = new Map((profiles ?? []).map((p) => [p.email.toLowerCase(), p.id]));
+
+  const now = new Date().toISOString();
+  let created = 0;
+  let linked = 0;
+  for (const j of ready) {
+    const email = j.chapter_email!;
+    const userId = idByEmail.get(email);
+    if (!userId || (!createdOk.has(email) && !existingByEmail.has(email))) continue;
+    const { error } = await supabase
+      .from("onboarding_jcs")
+      .update({ promoted_at: now, promoted_user_id: userId })
+      .eq("id", j.id);
+    if (error) {
+      failed.push({ name: j.name, message: error.message });
+      continue;
+    }
+    if (createdOk.has(email)) created++;
+    else linked++;
+  }
+  await logAudit(denied.profile.id, "onboarding.jcs_made_consultants", undefined, `${created} created, ${linked} already had accounts`);
+  revalidatePath(PATH);
+  revalidatePath("/portal/admin");
+  return { created, linked, failed };
 }

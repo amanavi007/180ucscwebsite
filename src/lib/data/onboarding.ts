@@ -11,6 +11,8 @@ export interface OnboardingJc {
   id: string;
   name: string;
   email: string | null;
+  chapterEmail: string | null;
+  promotedAt: string | null;
   removedAt: string | null;
   removedReason: string | null;
   createdAt: string;
@@ -41,7 +43,7 @@ export async function getOnboardingData(quarterId: string): Promise<OnboardingDa
   const [jcsRes, meetingsRes] = await Promise.all([
     supabase
       .from("onboarding_jcs")
-      .select("id, name, email, removed_at, removed_reason, created_at")
+      .select("id, name, email, chapter_email, promoted_at, removed_at, removed_reason, created_at")
       .eq("quarter_id", quarterId)
       .order("name", { ascending: true }),
     supabase
@@ -68,6 +70,8 @@ export async function getOnboardingData(quarterId: string): Promise<OnboardingDa
       id: j.id,
       name: j.name,
       email: j.email,
+      chapterEmail: j.chapter_email,
+      promotedAt: j.promoted_at,
       removedAt: j.removed_at,
       removedReason: j.removed_reason,
       createdAt: j.created_at,

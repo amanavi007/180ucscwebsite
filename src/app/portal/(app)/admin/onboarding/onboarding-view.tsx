@@ -233,7 +233,7 @@ export function OnboardingView({
           />
         </TabsContent>
         <TabsContent value="roster" className="pt-4">
-          <RosterTab data={data} thresholds={thresholds} />
+          <RosterTab data={data} thresholds={thresholds} quarterId={quarterId} />
         </TabsContent>
       </UrlTabs>
     </div>
