@@ -14,7 +14,8 @@ import { FilterChip } from "@/components/filter-chip";
 import { ListSearch } from "@/components/list-search";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Download } from "lucide-react";
+import { AlertTriangle, Copy, Download } from "lucide-react";
+import { toast } from "sonner";
 import { roleLabel, ROLE_LABELS, compareByRole, isExec } from "@/lib/auth/roles";
 import { toCsv, downloadCsv } from "@/lib/csv";
 import type { DirectoryRow } from "@/lib/data/directory";
@@ -169,10 +170,24 @@ export function DirectoryView({
                   </div>
                   <div className="flex gap-2">
                     <dt className="w-12 shrink-0 text-muted-foreground">Email</dt>
-                    <dd className="min-w-0 truncate">
-                      <a href={`mailto:${r.email}`} className="text-link hover:underline">
+                    <dd className="flex min-w-0 items-center gap-1">
+                      <a href={`mailto:${r.email}`} className="min-w-0 truncate text-link hover:underline">
                         {r.email}
                       </a>
+                      <button
+                        type="button"
+                        aria-label={`Copy email for ${r.name}`}
+                        title="Copy email"
+                        onClick={() => {
+                          navigator.clipboard.writeText(r.email).then(
+                            () => toast.success("Email copied."),
+                            () => toast.error("Couldn't copy email."),
+                          );
+                        }}
+                        className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <Copy className="size-3.5" />
+                      </button>
                     </dd>
                   </div>
                 </dl>
