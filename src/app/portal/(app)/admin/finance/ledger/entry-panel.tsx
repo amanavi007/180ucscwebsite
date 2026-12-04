@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { getReceiptUrls, setEntryProject, voidEntry } from "@/actions/finance";
+import { attachReceipts, getReceiptUrls, setEntryProject, updateEntry, voidEntry } from "@/actions/finance";
 import { formatDateLong, getOrgTodayDateString } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
-import { POOL_LABELS, type LedgerEntry } from "@/lib/finance/types";
+import { FINANCE_CATEGORIES, POOL_LABELS, type LedgerEntry, type Pool } from "@/lib/finance/types";
+import { uploadReceiptFile } from "@/lib/finance/receipt-upload";
 import { somecaDeadlines, VERDICT_LABELS } from "@/lib/finance/someca";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,10 @@ export function EntryPanel({
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState("");
   const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ description: "", date: "", who: "", category: "none", method: "none" });
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [loaded, setLoaded] = useState<{ id: string; files: { name: string; url: string }[] } | null>(null);
 
   // Receipt links are short-lived signed URLs, fetched when the panel opens.
@@ -123,6 +128,62 @@ export function EntryPanel({
     });
   }
 
+  function startEditing() {
+    if (!entry) return;
+    setForm({
+      description: entry.description,
+      date: entry.date,
+      who: entry.counterparty_name ?? "",
+      category: entry.category ?? "none",
+      method: entry.method ?? "none",
+    });
+    setEditing(true);
+  }
+
+  function saveEdit() {
+    if (!entry) return;
+    startTransition(async () => {
+      const result = await updateEntry(entry.id, {
+        description: form.description,
+        date: form.date,
+        counterparty_name: form.who,
+        category: form.category === "none" ? null : form.category,
+        method: form.method === "none" ? null : (form.method as LedgerEntry["method"]),
+      });
+      if (result.error === "Nothing changed.") setEditing(false);
+      else if (result.error) toast.error(result.error);
+      else {
+        toast.success("Saved.");
+        setEditing(false);
+      }
+    });
+  }
+
+  function assignPool(value: string) {
+    if (!entry) return;
+    startTransition(async () => {
+      const result = await updateEntry(entry.id, { pool: value as Pool });
+      if (result.error) toast.error(result.error);
+      else toast.success(`Counted in ${POOL_LABELS[value as Pool]}.`);
+    });
+  }
+
+  async function addReceipt(file: File | undefined) {
+    if (!file || !entry) return;
+    setUploading(true);
+    try {
+      const ref = await uploadReceiptFile(file);
+      const result = await attachReceipts(entry.id, [ref]);
+      if (result.error) toast.error(result.error);
+      else toast.success("Receipt added.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't add that receipt.");
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
   const fronter = entry ? personName(entry.fronted_by) : null;
   return (
     <>
@@ -131,6 +192,7 @@ export function EntryPanel({
         open={!!entry}
         onOpenChange={(open) => {
           if (!open) {
+            setEditing(false);
             setVoiding(false);
             setReason("");
             onClose();
@@ -161,7 +223,21 @@ export function EntryPanel({
                     <Row label="Paid out of pocket by">{fronter}</Row>
                   ) : (
                     <Row label="Pool">
-                      <PoolChip pool={entry.pool} />
+                      {entry.pool === null && !entry.voided_at ? (
+                        <SimpleSelect
+                          value=""
+                          onChange={assignPool}
+                          options={[
+                            { value: "unofficial", label: POOL_LABELS.unofficial },
+                            { value: "official", label: POOL_LABELS.official },
+                          ]}
+                          placeholder="Needs a pool. Pick one"
+                          label="Pick a pool"
+                          className="w-52"
+                        />
+                      ) : (
+                        <PoolChip pool={entry.pool} />
+                      )}
                     </Row>
                   )}
                   {owedCents ? <Row label="Still owed">{formatMoney(owedCents)}</Row> : null}
@@ -199,7 +275,24 @@ export function EntryPanel({
 
                 {entry.type === "expense" && (
                   <section>
-                    <h3 className="text-sm font-semibold">Receipts</h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold">Receipts</h3>
+                      {!entry.voided_at && (
+                        <>
+                          <input
+                            ref={fileInput}
+                            type="file"
+                            accept="image/*,.heic,.heif,application/pdf"
+                            className="sr-only"
+                            aria-label="Add a receipt"
+                            onChange={(e) => addReceipt(e.target.files?.[0])}
+                          />
+                          <Button type="button" variant="outline" size="sm" disabled={uploading || receiptCount >= 5} onClick={() => fileInput.current?.click()}>
+                            {uploading ? "Adding…" : "Add a receipt"}
+                          </Button>
+                        </>
+                      )}
+                    </div>
                     {receiptCount === 0 ? (
                       <p className="mt-1 text-sm text-muted-foreground">No receipt attached.</p>
                     ) : receipts === null ? (
@@ -233,6 +326,61 @@ export function EntryPanel({
                     </ul>
                   </section>
                 )}
+
+                {!entry.voided_at && entry.type !== "payback" &&
+                  (editing ? (
+                    <div className="space-y-3 rounded-[18px] border bg-card p-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="edit-desc">What it was for</Label>
+                        <Input id="edit-desc" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="edit-date">Date</Label>
+                          <Input id="edit-date" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="edit-who">{entry.type === "income" ? "From" : "To"}</Label>
+                          <Input id="edit-who" value={form.who} onChange={(e) => setForm({ ...form, who: e.target.value })} />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label>Category</Label>
+                          <SimpleSelect
+                            value={form.category}
+                            onChange={(v) => setForm({ ...form, category: v })}
+                            options={[{ value: "none", label: "None" }, ...FINANCE_CATEGORIES.map((c) => ({ value: c, label: c }))]}
+                            placeholder="Category"
+                            label="Category"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Paid by</Label>
+                          <SimpleSelect
+                            value={form.method}
+                            onChange={(v) => setForm({ ...form, method: v })}
+                            options={[{ value: "none", label: "Not recorded" }, ...Object.entries(METHOD_LABELS).map(([value, label]) => ({ value, label }))]}
+                            placeholder="Method"
+                            label="Payment method"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground">The amount can&apos;t be edited. If it&apos;s wrong, void this entry and add it again.</p>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" disabled={pending} onClick={saveEdit}>
+                          Save changes
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={startEditing}>
+                      Edit details
+                    </Button>
+                  ))}
 
                 {!entry.voided_at &&
                   (voiding ? (

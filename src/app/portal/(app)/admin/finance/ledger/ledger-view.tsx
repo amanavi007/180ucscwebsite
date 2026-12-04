@@ -9,6 +9,9 @@ import { formatDateParts } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { filterEntries } from "@/lib/finance/ledger-filter";
 import { projectSummary } from "@/lib/finance/planned";
+import { projectCsvRows, projectSummaryText } from "@/lib/finance/project-report";
+import { downloadCsv, toCsv } from "@/lib/csv";
+import { getOrgTodayDateString } from "@/lib/date";
 import type { CollectionItem } from "@/lib/finance/collections";
 import { POOL_LABELS, type LedgerEntry, type PoolConfig } from "@/lib/finance/types";
 import { Badge } from "@/components/ui/badge";
@@ -165,6 +168,14 @@ export function LedgerView({
           kind={project.kind}
           summary={projectSummary(entries, project.id)}
           onAdd={() => setFillingProject(true)}
+          onCopy={async () => {
+            await navigator.clipboard.writeText(projectSummaryText({ id: project.id, name: project.name, kind: project.kind }, entries, getOrgTodayDateString()));
+            toast.success("Summary copied. Paste it anywhere.");
+          }}
+          onDownload={() => {
+            const { headers, rows } = projectCsvRows(project.id, entries);
+            downloadCsv(`${project.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-summary.csv`, toCsv(headers, rows));
+          }}
         />
       )}
 
@@ -311,6 +322,7 @@ export function LedgerView({
         onPick={setOpenId}
       />
       <EntryPanel
+        key={openId ?? "none"}
         entry={opened}
         personName={personName}
         owedCents={opened ? (owedByExpense[opened.id] ?? null) : null}
@@ -378,11 +390,15 @@ function ProjectStrip({
   kind,
   summary,
   onAdd,
+  onCopy,
+  onDownload,
 }: {
   name: string;
   kind: string;
   summary: { revenueCents: number; costCents: number; profitCents: number };
   onAdd: () => void;
+  onCopy: () => void;
+  onDownload: () => void;
 }) {
   return (
     <section aria-label={`${name} totals`} className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[22px] border bg-card px-5 py-4">
@@ -406,9 +422,17 @@ function ProjectStrip({
           </dd>
         </div>
       </dl>
-      <Button variant="outline" size="sm" className="ml-auto" onClick={onAdd}>
-        Add existing entries
-      </Button>
+      <div className="ml-auto flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={onCopy}>
+          Copy summary
+        </Button>
+        <Button variant="outline" size="sm" onClick={onDownload}>
+          Download CSV
+        </Button>
+        <Button variant="outline" size="sm" onClick={onAdd}>
+          Add existing entries
+        </Button>
+      </div>
     </section>
   );
 }

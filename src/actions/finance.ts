@@ -21,6 +21,8 @@ import { validateEntryInput, type EntryInput } from "@/lib/finance/validate";
 import type { ImportDraft } from "@/lib/finance/sheet-import";
 import type { VenmoDraft } from "@/lib/finance/venmo-import";
 import { extractReceipt, receiptModelSchema, type ReceiptDraft } from "@/lib/finance/receipt";
+import { planEntryEdit, type EntryPatch } from "@/lib/finance/edit";
+import { buildEntryTextPrompt, entryTextModelSchema, matchMember, normalizeEntryText, type EntryTextDraft } from "@/lib/finance/entry-text";
 import {
   buildEligibilityPrompt,
   DEFAULT_SOMECA_RULES,
@@ -629,6 +631,94 @@ export async function extractReceiptAction(path: string): Promise<{ draft?: Rece
     return { draft };
   } catch {
     return { error: "Couldn't read that receipt right now. Fill the form in by hand, or try again in a minute." };
+  }
+}
+
+/** Fixes the small things on an existing entry (pool, category, date, name, how it was paid). Amount and type are never editable: void and re-enter. */
+export async function updateEntry(id: string, patch: EntryPatch): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+
+  const supabase = await createClient();
+  const { data: entry, error: loadError } = await supabase
+    .from("finance_entries")
+    .select("id, date, type, pool, to_pool, amount, fronted_by, counterparty_member_id, counterparty_name, method, category, description, voided_at, created_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (loadError || !entry) return { error: "That entry doesn't exist." };
+
+  const plan = planEntryEdit(entry, patch);
+  if (!plan.ok) return { error: plan.error };
+
+  const { data: saved, error } = await supabase.from("finance_entries").update(plan.changes).eq("id", id).is("voided_at", null).select("id");
+  if (error) return { error: error.message };
+  if (!saved || saved.length === 0) return { error: "That entry was just voided." };
+
+  await logAudit(denied.profile.id, "finance.entry_edited", entry.description || entry.type, plan.summary);
+  refresh();
+  return {};
+}
+
+/** Adds receipt files to an entry that already exists (up to 5 in total). */
+export async function attachReceipts(entryId: string, receipts: ReceiptFileRef[]): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (receipts.length === 0) return { error: "Pick a receipt first." };
+  if (receipts.some((r) => !RECEIPT_PATH.test(r.path))) return { error: "That receipt didn't upload properly. Try it again." };
+
+  const supabase = await createClient();
+  const { data: entry } = await supabase.from("finance_entries").select("id, description, voided_at").eq("id", entryId).maybeSingle();
+  if (!entry) return { error: "That entry doesn't exist." };
+  const { count } = await supabase.from("finance_receipts").select("id", { count: "exact", head: true }).eq("entry_id", entryId);
+  if ((count ?? 0) + receipts.length > 5) return { error: "An entry can have up to 5 receipts." };
+
+  const { error } = await supabase.from("finance_receipts").insert(
+    receipts.map((r) => ({
+      entry_id: entryId,
+      path: r.path,
+      file_name: r.file_name.slice(0, 200),
+      mime: r.mime,
+      size_bytes: r.size_bytes,
+      uploaded_by: denied.profile.id,
+    })),
+  );
+  if (error) {
+    await supabase.storage.from("finance-receipts").remove(receipts.map((r) => r.path));
+    return { error: "Couldn't attach the receipt. Try again." };
+  }
+
+  await logAudit(denied.profile.id, "finance.receipt_uploaded", entry.description, `${receipts.length} file(s) added later`);
+  refresh();
+  return {};
+}
+
+const MAX_NOTE = 1000;
+
+/** Turns a typed sentence or a pasted Venmo/Zelle message into a DRAFT for the entry form. Never saves anything. */
+export async function parseEntryTextAction(text: string): Promise<{ draft?: EntryTextDraft & { paid_by_id: string | null }; error?: string }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const note = text.trim();
+  if (note.length < 4) return { error: "Type or paste a sentence first." };
+  if (note.length > MAX_NOTE) return { error: `Keep it under ${MAX_NOTE} characters.` };
+
+  const model = buildModel();
+  if (!model) return { error: "Filling from text isn't set up (no AI key). Fill the form in by hand." };
+
+  const { people } = await getFinanceSnapshot();
+  const active = people.filter((p) => !p.archived);
+  const today = getOrgTodayDateString();
+  try {
+    const { output } = await generateText({
+      model,
+      output: Output.object({ schema: entryTextModelSchema }),
+      prompt: buildEntryTextPrompt(note, today, active.map((p) => p.name)),
+      abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+    });
+    const draft = normalizeEntryText(output, today);
+    return { draft: { ...draft, paid_by_id: matchMember(draft.paid_by, active) } };
+  } catch {
+    return { error: "Couldn't read that right now. Fill the form in by hand, or try again in a minute." };
   }
 }
 

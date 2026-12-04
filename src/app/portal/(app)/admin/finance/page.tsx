@@ -8,14 +8,17 @@ import { getOrgTodayDateString } from "@/lib/date";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { plannedTotalCents, projectSummary } from "@/lib/finance/planned";
+import { buildTodo } from "@/lib/finance/todo";
 import { PoolCard } from "./pool-card";
+import { TodoList } from "./todo-list";
 import { ProjectsSection } from "./projects-section";
 import { RulesPanel } from "./rules-panel";
 
 export const metadata: Metadata = { title: "Finance" };
 
 export default async function FinanceOverviewPage() {
-  const { configs, entries, allocations, custody, people, projects, planned, rules, reconciliations } = await getFinanceSnapshot();
+  const { configs, entries, allocations, custody, people, projects, planned, rules, reconciliations, collections, collectionItems, receiptCounts } = await getFinanceSnapshot();
+  const todo = buildTodo({ today: getOrgTodayDateString(), entries, allocations, configs, reconciliations, collections, collectionItems, planned, receiptCounts, people });
 
   const unofficialConfig = configs.find((c) => c.pool === "unofficial");
   const officialConfig = configs.find((c) => c.pool === "official");
@@ -47,6 +50,7 @@ export default async function FinanceOverviewPage() {
           </>
         }
       />
+      <TodoList items={todo} />
       <div className="grid gap-5 lg:grid-cols-2">
         <PoolCard
           pool="unofficial"

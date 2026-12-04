@@ -6,6 +6,7 @@ import { closeCollection, markCollectionPaid, markCollectionUnpaid, waiveCollect
 import { getOrgTodayDateString } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import type { CollectionKind } from "@/lib/finance/collections";
+import { buildGroupReminder, buildPersonReminder } from "@/lib/finance/reminder";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,10 +44,13 @@ export function CollectionsView({
   cards,
   members,
   quarterId,
+  holderName,
 }: {
   cards: CollectionCard[];
   members: { id: string; name: string }[];
   quarterId: string | null;
+  /** Who holds the Unofficial money, named in reminders as where to send it. */
+  holderName: string | null;
 }) {
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -80,6 +84,11 @@ export function CollectionsView({
         after?.();
       }
     });
+  }
+
+  async function copy(text: string, done: string) {
+    await navigator.clipboard.writeText(text);
+    toast.success(done);
   }
 
   function open(id: string | null) {
@@ -161,6 +170,28 @@ export function CollectionsView({
                   <ListSearch value={q} onChange={setQ} placeholder="Search" className="ml-auto w-36" />
                 </div>
 
+                {opened.stats.owedCount > 0 && !opened.closed && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        copy(
+                          buildGroupReminder({
+                            collection: opened.name,
+                            amountCents: toCents(opened.amount),
+                            names: opened.items.filter((i) => i.status === "owed").map((i) => i.name),
+                            holderName,
+                          }),
+                          "Reminder copied. Paste it in the group chat.",
+                        )
+                      }
+                    >
+                      Copy a reminder for everyone owing
+                    </Button>
+                  </div>
+                )}
+
                 {picked.length > 0 && !opened.closed && (
                   <div className="space-y-2 rounded-[18px] border bg-accent p-3 text-accent-foreground">
                     <p className="text-sm font-semibold">{picked.length} selected</p>
@@ -239,6 +270,20 @@ export function CollectionsView({
                           {!opened.closed && r.status === "paid" && (
                             <Button variant="ghost" size="xs" disabled={pending} onClick={() => run(() => markCollectionUnpaid(r.id), `${r.name} marked unpaid.`)}>
                               Mark unpaid
+                            </Button>
+                          )}
+                          {!opened.closed && r.status === "owed" && (
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              onClick={() =>
+                                copy(
+                                  buildPersonReminder({ collection: opened.name, amountCents: toCents(r.amount), name: r.name, holderName }),
+                                  `Reminder for ${r.name} copied.`,
+                                )
+                              }
+                            >
+                              Copy reminder
                             </Button>
                           )}
                           {!opened.closed && r.status === "owed" && (

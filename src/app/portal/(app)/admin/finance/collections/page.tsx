@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getQuarters } from "@/lib/data/quarters";
-import { getFinanceSnapshot } from "@/lib/data/finance";
+import { currentHolder, getFinanceSnapshot } from "@/lib/data/finance";
 import { defaultQuarterId, resolveQuarterId } from "@/lib/admin-nav";
 import { collectionStats, effectiveStatus } from "@/lib/finance/collections";
 import { CollectionsView, type CollectionCard } from "./collections-view";
@@ -39,6 +39,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       cards={cards}
       members={snap.people.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name }))}
       quarterId={quarterId}
+      holderName={currentHolder(snap.custody, "unofficial")?.holder_name ?? null}
     />
   );
 }

@@ -1,17 +1,19 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { FileText, Loader2, Paperclip, X } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { FileText, Loader2, Paperclip, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
-import { checkEligibilityAction, createEntry, extractReceiptAction, type ReceiptFileRef } from "@/actions/finance";
+import { checkEligibilityAction, createEntry, extractReceiptAction, parseEntryTextAction, type ReceiptFileRef } from "@/actions/finance";
 import { getOrgTodayDateString } from "@/lib/date";
 import { FINANCE_CATEGORIES, type EntryType, type Pool } from "@/lib/finance/types";
 import { formatMoney, parseMoney } from "@/lib/finance/money";
-import { prepareReceiptFile } from "@/lib/finance/receipt-file";
+import { RECEIPT_DROPPED_EVENT, takeDroppedReceipt } from "@/lib/finance/dropped-receipt";
+import { uploadReceiptFile } from "@/lib/finance/receipt-upload";
 import { VERDICT_LABELS, type Eligibility } from "@/lib/finance/someca";
 import type { PlannedItem } from "@/lib/finance/planned";
 import { validateEntryInput } from "@/lib/finance/validate";
 import { createClient } from "@/lib/supabase/client";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -79,6 +81,9 @@ export function EntryDialog({
   const [checking, setChecking] = useState(false);
   const [override, setOverride] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteMsg, setNoteMsg] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
   const checkedFor = useRef("");
@@ -117,6 +122,8 @@ export function EntryDialog({
     setEligibility(null);
     setOverride(false);
     checkedFor.current = "";
+    setNote("");
+    setNoteMsg(null);
     setError(null);
   }
 
@@ -125,16 +132,9 @@ export function EntryDialog({
     setReceiptBusy(true);
     setReceiptNote(null);
     try {
-      const prepared = await prepareReceiptFile(file);
-      const supabase = createClient();
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("You're signed out. Sign in again.");
-      const path = `${auth.user.id}/${crypto.randomUUID()}.${prepared.ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from("finance-receipts")
-        .upload(path, prepared.blob, { contentType: prepared.mime });
-      if (uploadError) throw new Error("Couldn't upload the receipt. Try again.");
-      setReceipts((r) => [...r, { path, file_name: prepared.name, mime: prepared.mime, size_bytes: prepared.blob.size }]);
+      const ref = await uploadReceiptFile(file);
+      const path = ref.path;
+      setReceipts((r) => [...r, ref]);
 
       const read = await extractReceiptAction(path);
       if (read.error || !read.draft) {
@@ -156,6 +156,50 @@ export function EntryDialog({
       if (fileInput.current) fileInput.current.value = "";
     }
   }
+
+  async function fillFromText() {
+    setNoteBusy(true);
+    setNoteMsg(null);
+    const res = await parseEntryTextAction(note);
+    setNoteBusy(false);
+    if (res.error || !res.draft) {
+      setNoteMsg(res.error ?? "Couldn't read that. Fill the form in by hand.");
+      return;
+    }
+    const d = res.draft;
+    // Only fill what is still empty, so reading a note never overwrites what someone already typed.
+    if (d.type) chooseKind(d.type);
+    if (!amount.trim() && d.amount !== null) setAmount(d.amount.toFixed(2));
+    if (!dateTouched && d.date) setDate(d.date);
+    if (!description.trim() && d.description) setDescription(d.description);
+    if (!who.trim() && d.who) setWho(d.who);
+    if (!category && d.category) setCategory(d.category);
+    if (method === "none" && d.method) setMethod(d.method);
+    if (d.type === "expense" && d.paid_by_id) {
+      setPaidBy("member");
+      setMember(d.paid_by_id);
+    }
+    setNoteMsg("Filled from your note. Check it before saving.");
+  }
+
+  // A receipt dropped anywhere in Finance lands here once the form is open.
+  const addRef = useRef(addReceipt);
+  useEffect(() => {
+    addRef.current = addReceipt;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const pick = () => {
+      const file = takeDroppedReceipt();
+      if (file) {
+        setKind("expense");
+        void addRef.current(file);
+      }
+    };
+    pick();
+    window.addEventListener(RECEIPT_DROPPED_EVENT, pick);
+    return () => window.removeEventListener(RECEIPT_DROPPED_EVENT, pick);
+  }, [open]);
 
   function removeReceipt(path: string) {
     setReceipts((r) => r.filter((x) => x.path !== path));
@@ -229,6 +273,28 @@ export function EntryDialog({
         </DialogHeader>
 
         <div className="max-h-[65dvh] space-y-4 overflow-y-auto pr-1">
+          {!plan && (
+            <div className="space-y-2 rounded-[18px] border bg-muted/40 p-3">
+              <Label htmlFor="entry-note">Describe it, or paste a Venmo or Zelle message</Label>
+              <Textarea
+                id="entry-note"
+                rows={2}
+                maxLength={1000}
+                className="max-h-32"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Priya paid $60 for her jacket on Venmo yesterday"
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="button" variant="outline" size="sm" disabled={noteBusy || note.trim().length < 4} onClick={fillFromText}>
+                  {noteBusy ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
+                  {noteBusy ? "Reading…" : "Fill the form"}
+                </Button>
+                {noteMsg && <p className="text-sm text-muted-foreground">{noteMsg}</p>}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2" role="group" aria-label="What kind of entry">
             <FilterChip selected={kind === "expense"} onClick={() => chooseKind("expense")}>
               Spent
