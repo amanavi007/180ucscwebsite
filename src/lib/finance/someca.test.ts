@@ -3,7 +3,7 @@ import { buildEligibilityPrompt, DEFAULT_SOMECA_RULES, normalizeEligibility, som
 
 describe("DEFAULT_SOMECA_RULES", () => {
   it("names the things SOMeCA never reimburses and the services rule", () => {
-    for (const word of ["Alcohol", "Gift cards", "Gasoline", "Speakers", "purchase order", "204", "14 days"]) {
+    for (const word of ["Alcohol", "Gift cards", "Gasoline", "speakers", "purchase order", "204", "14 days"]) {
       expect(DEFAULT_SOMECA_RULES).toContain(word);
     }
   });

@@ -23,6 +23,10 @@ export interface LedgerEntry {
   description: string;
   voided_at: string | null;
   void_reason?: string | null;
+  project_id?: string | null;
+  someca_verdict?: "ok" | "not_eligible" | "ask_advisor" | "unsure" | null;
+  someca_reason?: string | null;
+  someca_override?: boolean;
   created_at: string;
 }
 
