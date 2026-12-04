@@ -21,4 +21,9 @@ describe("receipt markers", () => {
     expect(parseReceiptMarkers(msg).receipts).toHaveLength(2);
     expect(msg).toContain("Log these 2 receipts");
   });
+  it("carries the photo date through the marker", () => {
+    const msg = receiptMessage([{ path, name: "a.jpg", size: 5, takenOn: "2026-10-14" }], "");
+    expect(msg).toContain(`|5|2026-10-14]`);
+    expect(parseReceiptMarkers(msg).receipts[0].takenOn).toBe("2026-10-14");
+  });
 });

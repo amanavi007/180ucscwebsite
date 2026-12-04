@@ -102,7 +102,7 @@ export function ChatPanel({
       const uploaded = [];
       for (const f of picked) {
         const ref = await uploadReceiptFile(f);
-        uploaded.push({ path: ref.path, name: ref.file_name, size: ref.size_bytes });
+        uploaded.push({ path: ref.path, name: ref.file_name, size: ref.size_bytes, takenOn: ref.taken_on ?? undefined });
       }
       sendMessage({ text: receiptMessage(uploaded, input) });
       setInput("");

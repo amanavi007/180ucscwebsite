@@ -203,7 +203,7 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
 
   return {
     propose_receipt_entry: tool({
-      description: `Propose logging ONE expense from a receipt the user dropped into the chat. The user message carries it as [receipt:<path>|<file name>|<size in bytes>]: pass those exact values. The receipt is read for you (vendor, date, total, category) and saved with the entry as proof. Use this, not propose_ledger_entries, whenever a [receipt:...] marker is present, once per marker. paid_by = a member's name only if the user says they paid out of pocket. pool defaults to unofficial; official only if the user says SOMeCA/school account. If the receipt can't be read, say so and ask for the amount. Exec only.${note}`,
+      description: `Propose logging ONE expense from a receipt the user dropped into the chat. The user message carries it as [receipt:<path>|<file name>|<size in bytes>] or with a trailing |YYYY-MM-DD (the date the photo was taken): pass those exact values, including that date as photo_date. The receipt is read for you (vendor, date, total, category) and saved with the entry as proof. Use this, not propose_ledger_entries, whenever a [receipt:...] marker is present, once per marker. paid_by = a member's name only if the user says they paid out of pocket. pool defaults to unofficial; official only if the user says SOMeCA/school account. The entry date is: the date the user states (date) if any, else the photo's date (photo_date), else the date printed on the receipt, else today. If the user asks to change the date, call this again with date. If the receipt can't be read, say so and ask for the amount. Exec only.${note}`,
       inputSchema: z.object({
         path: z.string().describe("The path from the [receipt:...] marker, exactly"),
         file_name: z.string().optional().describe("The file name from the marker"),
@@ -212,6 +212,8 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
         pool: z.enum(["unofficial", "official"]).optional(),
         description: z.string().optional().describe("Override the description only if the user gave one"),
         amount: z.number().positive().optional().describe("Only if the user states the amount or the receipt is unreadable"),
+        photo_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("The trailing date from the marker, if it has one"),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD, only when the user states or corrects the date; beats every other source"),
       }),
       execute: async (a) => {
         if (!RECEIPT_PATH.test(a.path) || !a.path.startsWith(`${actor.id}/`)) return refused("That receipt didn't upload properly. Drop it in again.");
@@ -238,7 +240,7 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
             mime: ext === "pdf" ? "application/pdf" : "image/jpeg",
             size_bytes: Math.min(a.size_bytes ?? 1, 4 * 1024 * 1024),
           },
-          date: d?.date ?? getOrgTodayDateString(),
+          date: a.date ?? a.photo_date ?? d?.date ?? getOrgTodayDateString(),
           amount: Math.round(amount * 100) / 100,
           description: (a.description ?? d?.description ?? d?.vendor ?? "Receipt").slice(0, 200),
           who: d?.vendor ?? null,
