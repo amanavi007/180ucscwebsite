@@ -182,7 +182,7 @@ export function LedgerView({
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
                           {fronter && <Badge variant={owed > 0 ? "warn" : "ok"}>{owed > 0 ? `Owed ${formatMoney(owed)}` : "Paid back"}</Badge>}
-                          {e.type === "expense" && !receiptCounts[e.id] && (!countsFrom || e.date >= countsFrom) && <Badge variant="muted">No receipt</Badge>}
+                          {e.type === "expense" && !receiptCounts[e.id] && !e.is_history && <Badge variant="muted">No receipt</Badge>}
                         </div>
                       )}
                     </TableCell>

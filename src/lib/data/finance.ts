@@ -69,7 +69,7 @@ export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
       supabase
         .from("finance_entries")
         .select(
-          "id, date, type, pool, to_pool, amount, fronted_by, counterparty_member_id, counterparty_name, method, category, description, voided_at, void_reason, project_id, someca_verdict, someca_reason, someca_override, created_at",
+          "id, date, type, pool, to_pool, amount, fronted_by, counterparty_member_id, counterparty_name, method, category, description, voided_at, is_history, void_reason, project_id, someca_verdict, someca_reason, someca_override, created_at",
         )
         .order("date", { ascending: false })
         .order("created_at", { ascending: false })

@@ -869,6 +869,7 @@ export interface Database {
           category: string | null;
           description: string;
           voided_at: string | null;
+          is_history: boolean;
           voided_by: string | null;
           void_reason: string | null;
           project_id: string | null;
@@ -892,6 +893,7 @@ export interface Database {
           category?: string | null;
           description?: string;
           voided_at?: string | null;
+          is_history?: boolean;
           voided_by?: string | null;
           void_reason?: string | null;
           project_id?: string | null;

@@ -7,7 +7,7 @@ function lastDayOfMonth(year: number, month1: number): string {
 }
 
 /**
- * One month for one pool. Only entries on or after the pool's `counts_from` count, the same rule the balance uses,
+ * One month for one pool. Imported history stays out, the same rule the balance uses,
  * so start + income - spent - paid back + transfers in - transfers out = end always holds. Spending by category is club-paid
  * expenses from this pool; money paid back to members shows on its own line (its expense was categorized when it was logged).
  */
@@ -24,7 +24,7 @@ export function monthlyReport(args: { pool: Pool; config: PoolConfig; entries: L
   let transferOutCents = 0;
   const categories = new Map<string, number>();
   for (const e of entries) {
-    if (e.voided_at || e.date < config.counts_from || !e.date.startsWith(month)) continue;
+    if (e.voided_at || e.is_history || !e.date.startsWith(month)) continue;
     const cents = toCents(e.amount);
     if (e.type === "income" && e.pool === pool) incomeCents += cents;
     else if (e.type === "expense" && e.fronted_by === null && e.pool === pool) {

@@ -31,11 +31,11 @@ describe("computePoolBalance", () => {
     expect(computePoolBalance("unofficial", unofficial, [])).toBe(198100);
   });
 
-  it("counts an entry dated exactly on counts_from but not the day before", () => {
-    const on = entry({ type: "income", amount: 40, date: "2026-12-03" });
-    const before = entry({ type: "income", amount: 40, date: "2026-12-02" });
-    expect(computePoolBalance("unofficial", unofficial, [on])).toBe(198100 + 4000);
-    expect(computePoolBalance("unofficial", unofficial, [before])).toBe(198100);
+  it("counts a hand-entered entry whatever its date, but not imported history", () => {
+    const early = entry({ type: "income", amount: 1400, date: "2026-11-20" });
+    const history = entry({ type: "income", amount: 40, date: "2026-11-20", is_history: true });
+    expect(computePoolBalance("unofficial", unofficial, [early])).toBe(198100 + 140000);
+    expect(computePoolBalance("unofficial", unofficial, [history])).toBe(198100);
   });
 
   it("ignores voided entries", () => {
@@ -63,6 +63,6 @@ describe("computePoolBalance", () => {
     const e = entry({ pool: null, amount: 30 });
     expect(computePoolBalance("unofficial", unofficial, [e])).toBe(198100);
     expect(computePoolBalance("official", official, [e])).toBe(0);
-    expect(computeUnassignedSpend([e], "2026-12-03")).toBe(3000);
+    expect(computeUnassignedSpend([e])).toBe(3000);
   });
 });

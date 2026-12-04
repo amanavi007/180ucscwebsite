@@ -313,6 +313,7 @@ export async function importEntries(drafts: ImportDraft[]): Promise<ActionResult
   }
 
   const supabase = await createClient();
+  const openFrom = (await getFinanceSnapshot()).configs.find((c) => c.pool === "unofficial")?.counts_from;
   const { error } = await supabase.from("finance_entries").insert(
     drafts.map((d) => ({
       date: d.date,
@@ -323,6 +324,8 @@ export async function importEntries(drafts: ImportDraft[]): Promise<ActionResult
       method: d.method,
       category: d.category,
       description: d.description,
+      // Rows from before the pool opened are already inside its opening balance.
+      is_history: !!openFrom && d.date < openFrom,
       created_by: denied.profile.id,
     })),
   );

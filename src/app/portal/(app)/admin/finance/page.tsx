@@ -19,7 +19,7 @@ export default async function FinanceOverviewPage() {
 
   const unofficialConfig = configs.find((c) => c.pool === "unofficial");
   const officialConfig = configs.find((c) => c.pool === "official");
-  const unassigned = computeUnassignedSpend(entries, unofficialConfig?.counts_from ?? "1970-01-01");
+  const unassigned = computeUnassignedSpend(entries);
 
   let owedCents = 0;
   for (const list of computeOwed(entries, allocations).values()) {

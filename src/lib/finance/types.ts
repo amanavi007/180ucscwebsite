@@ -22,6 +22,8 @@ export interface LedgerEntry {
   category: string | null;
   description: string;
   voided_at: string | null;
+  /** Imported from the old sheet: already inside the opening balance, so it stays out of the balance. */
+  is_history?: boolean;
   void_reason?: string | null;
   project_id?: string | null;
   someca_verdict?: "ok" | "not_eligible" | "ask_advisor" | "unsure" | null;
