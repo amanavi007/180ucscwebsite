@@ -848,6 +848,66 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["chat_usage"]["Insert"]>;
         Relationships: [];
       };
+      finance_pools: {
+        Row: { pool: "unofficial" | "official"; opening_balance: number; counts_from: string };
+        Insert: { pool: "unofficial" | "official"; opening_balance: number; counts_from: string };
+        Update: Partial<Database["public"]["Tables"]["finance_pools"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_entries: {
+        Row: {
+          id: string;
+          date: string;
+          type: "income" | "expense" | "payback" | "transfer";
+          pool: "unofficial" | "official" | null;
+          to_pool: "unofficial" | "official" | null;
+          amount: number;
+          fronted_by: string | null;
+          counterparty_member_id: string | null;
+          counterparty_name: string | null;
+          method: "venmo" | "zelle" | "cash" | "other" | null;
+          category: string | null;
+          description: string;
+          voided_at: string | null;
+          voided_by: string | null;
+          void_reason: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          date: string;
+          type: "income" | "expense" | "payback" | "transfer";
+          pool?: "unofficial" | "official" | null;
+          to_pool?: "unofficial" | "official" | null;
+          amount: number;
+          fronted_by?: string | null;
+          counterparty_member_id?: string | null;
+          counterparty_name?: string | null;
+          method?: "venmo" | "zelle" | "cash" | "other" | null;
+          category?: string | null;
+          description?: string;
+          voided_at?: string | null;
+          voided_by?: string | null;
+          void_reason?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["finance_entries"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_payback_allocations: {
+        Row: { payback_id: string; expense_id: string; amount: number };
+        Insert: { payback_id: string; expense_id: string; amount: number };
+        Update: Partial<Database["public"]["Tables"]["finance_payback_allocations"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_custody: {
+        Row: { id: string; pool: "unofficial" | "official"; holder_id: string; from_date: string; note: string | null; created_at: string };
+        Insert: { id?: string; pool: "unofficial" | "official"; holder_id: string; from_date: string; note?: string | null; created_at?: string };
+        Update: Partial<Database["public"]["Tables"]["finance_custody"]["Insert"]>;
+        Relationships: [];
+      };
       exec_todos: {
         Row: {
           id: string;

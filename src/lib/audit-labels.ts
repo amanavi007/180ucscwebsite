@@ -1,4 +1,9 @@
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "finance.entry_created": "Added a finance entry",
+  "finance.entry_voided": "Voided a finance entry",
+  "finance.payback_recorded": "Recorded a reimbursement payback",
+  "finance.handoff_recorded": "Recorded a handoff of club funds",
+  "finance.imported": "Imported finance history from the sheet",
   "member.bulk_created": "Created member account(s)",
   "member.password_reset": "Reset password",
   "member.role_changed": "Changed role",
