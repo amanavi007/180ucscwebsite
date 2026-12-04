@@ -12,6 +12,7 @@ import { FilterChip } from "@/components/filter-chip";
 import { ListSearch } from "@/components/list-search";
 import { PageHeader } from "@/components/page-header";
 import { useUrlParam } from "@/components/url-tabs";
+import type { PlannedItem } from "@/lib/finance/planned";
 import { PoolChip } from "../pool-chip";
 import { EntryDialog } from "./entry-dialog";
 import { EntryPanel, TYPE_LABELS } from "./entry-panel";
@@ -40,6 +41,9 @@ export function LedgerView({
   settledByPayback,
   unofficialHolderId,
   countsFrom,
+  projects,
+  planned,
+  receiptCounts,
 }: {
   entries: LedgerEntry[];
   people: { id: string; name: string; archived: boolean }[];
@@ -48,11 +52,15 @@ export function LedgerView({
   settledByPayback: Record<string, { description: string; amount: number }[]>;
   unofficialHolderId: string | null;
   countsFrom: string | null;
+  projects: { id: string; name: string }[];
+  planned: PlannedItem[];
+  receiptCounts: Record<string, number>;
 }) {
   const [poolParam, setPoolParam] = useUrlParam("pool");
   const [legacyFilter] = useUrlParam("filter");
   const [typeParam, setTypeParam] = useUrlParam("type");
   const [newParam, setNewParam] = useUrlParam("new");
+  const [planParam, setPlanParam] = useUrlParam("plan");
   const [importOpen, setImportOpen] = useState(false);
   const [q, setQ] = useState("");
   const [showVoided, setShowVoided] = useState(false);
@@ -147,7 +155,7 @@ export function LedgerView({
                         {e.description || TYPE_LABELS[e.type]}
                       </button>
                       <p className="text-xs text-muted-foreground">
-                        {[fronter ? `Paid by ${fronter}` : null, e.counterparty_name, e.counterparty_member_id ? personName(e.counterparty_member_id) : null]
+                        {[fronter ? `Paid by ${fronter}` : null, e.counterparty_name, e.project_id ? projects.find((p) => p.id === e.project_id)?.name : null, e.counterparty_member_id ? personName(e.counterparty_member_id) : null]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
@@ -171,9 +179,12 @@ export function LedgerView({
                     <TableCell>
                       {e.voided_at ? (
                         <Badge variant="muted">Voided</Badge>
-                      ) : fronter ? (
-                        <Badge variant={owed > 0 ? "warn" : "ok"}>{owed > 0 ? `Owed ${formatMoney(owed)}` : "Paid back"}</Badge>
-                      ) : null}
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {fronter && <Badge variant={owed > 0 ? "warn" : "ok"}>{owed > 0 ? `Owed ${formatMoney(owed)}` : "Paid back"}</Badge>}
+                          {e.type === "expense" && !receiptCounts[e.id] && (!countsFrom || e.date >= countsFrom) && <Badge variant="muted">No receipt</Badge>}
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 );
@@ -192,9 +203,15 @@ export function LedgerView({
       )}
 
       <EntryDialog
+        key={planParam ?? "new"}
         open={newParam === "1"}
-        onOpenChange={(open) => setNewParam(open ? "1" : null)}
+        onOpenChange={(open) => {
+          setNewParam(open ? "1" : null);
+          if (!open) setPlanParam(null);
+        }}
         people={people.filter((p) => !p.archived)}
+        projects={projects}
+        plan={planned.find((x) => x.id === planParam && x.status === "planned") ?? null}
         unofficialHolderId={unofficialHolderId}
       />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} countsFrom={countsFrom} />

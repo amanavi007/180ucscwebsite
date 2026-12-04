@@ -5,6 +5,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 export interface SelectOption {
   value: string;
   label: string;
+  /** Greyed out and not pickable. */
+  disabled?: boolean;
 }
 
 /** A labelled single-choice dropdown. The trigger shows the option's label, never its raw value. */
@@ -33,7 +35,7 @@ export function SimpleSelect({
       </SelectTrigger>
       <SelectContent>
         {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
+          <SelectItem key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
           </SelectItem>
         ))}

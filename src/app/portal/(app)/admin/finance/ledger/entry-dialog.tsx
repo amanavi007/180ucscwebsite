@@ -1,13 +1,20 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { FileText, Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
-import { createEntry } from "@/actions/finance";
+import { checkEligibilityAction, createEntry, extractReceiptAction, type ReceiptFileRef } from "@/actions/finance";
 import { getOrgTodayDateString } from "@/lib/date";
 import { FINANCE_CATEGORIES, type EntryType, type Pool } from "@/lib/finance/types";
 import { formatMoney, parseMoney } from "@/lib/finance/money";
+import { prepareReceiptFile } from "@/lib/finance/receipt-file";
+import { VERDICT_LABELS, type Eligibility } from "@/lib/finance/someca";
+import type { PlannedItem } from "@/lib/finance/planned";
 import { validateEntryInput } from "@/lib/finance/validate";
+import { createClient } from "@/lib/supabase/client";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,12 +24,6 @@ import { SimpleSelect } from "../simple-select";
 type Kind = Extract<EntryType, "expense" | "income" | "transfer">;
 type PoolChoice = Pool | "unsure";
 
-const POOL_OPTIONS = [
-  { value: "unofficial", label: "Unofficial" },
-  { value: "official", label: "Official (SOMeCA)" },
-  { value: "unsure", label: "Not sure" },
-];
-const TRANSFER_POOLS = POOL_OPTIONS.filter((o) => o.value !== "unsure");
 const METHODS = [
   { value: "none", label: "Not recorded" },
   { value: "venmo", label: "Venmo" },
@@ -30,32 +31,66 @@ const METHODS = [
   { value: "cash", label: "Cash" },
   { value: "other", label: "Other" },
 ];
+const TRANSFER_POOLS = [
+  { value: "unofficial", label: "Unofficial" },
+  { value: "official", label: "Official (SOMeCA)" },
+];
+
+const VERDICT_VARIANT = { ok: "ok", not_eligible: "bad", ask_advisor: "warn", unsure: "muted" } as const;
+const MIN_DESCRIPTION_TO_CHECK = 4;
 
 /** One form for money going out, coming in, or moving between pools. A member paying out of pocket becomes "owed", not spent. */
 export function EntryDialog({
   open,
   onOpenChange,
   people,
+  projects,
   unofficialHolderId,
+  plan,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   people: { id: string; name: string }[];
+  projects: { id: string; name: string }[];
   unofficialHolderId: string | null;
+  /** A planned expense being turned into a real one: prefills the form and marks it done on save. */
+  plan: PlannedItem | null;
 }) {
   const [kind, setKind] = useState<Kind>("expense");
-  const [date, setDate] = useState(getOrgTodayDateString());
-  const [amount, setAmount] = useState("");
-  const [description, setDescription] = useState("");
+  const [date, setDate] = useState(plan?.target_date ?? getOrgTodayDateString());
+  const [dateTouched, setDateTouched] = useState(!!plan?.target_date);
+  const [amount, setAmount] = useState(plan ? plan.amount.toFixed(2) : "");
+  const [description, setDescription] = useState(plan?.description ?? "");
   const [who, setWho] = useState("");
   const [category, setCategory] = useState("");
   const [method, setMethod] = useState("none");
+  const [project, setProject] = useState(plan?.project_id ?? "");
   const [paidBy, setPaidBy] = useState<"club" | "member">("club");
   const [member, setMember] = useState("");
-  const [pool, setPool] = useState<PoolChoice>("unofficial");
+  const [pool, setPool] = useState<PoolChoice>(plan?.pool ?? "unofficial");
   const [toPool, setToPool] = useState<Pool>("official");
+  const [receipts, setReceipts] = useState<ReceiptFileRef[]>([]);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptNote, setReceiptNote] = useState<string | null>(null);
+  const [eligibility, setEligibility] = useState<Eligibility | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [override, setOverride] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const checkedFor = useRef("");
+
+  const cents = parseMoney(amount);
+  const fronted = kind === "expense" && paidBy === "member" && member !== "";
+  const memberName = people.find((p) => p.id === member)?.name;
+  const memberIsHolder = fronted && member === unofficialHolderId;
+  const officialBlocked = eligibility?.verdict === "not_eligible" && !override;
+
+  const poolOptions = [
+    { value: "unofficial", label: "Unofficial" },
+    { value: "official", label: officialBlocked ? "Official (SOMeCA): not eligible" : "Official (SOMeCA)", disabled: officialBlocked },
+    { value: "unsure", label: "Not sure" },
+  ];
 
   function chooseKind(next: Kind) {
     setKind(next);
@@ -63,20 +98,82 @@ export function EntryDialog({
     if (next === "transfer" && pool === "unsure") setPool("unofficial");
   }
 
-  const cents = parseMoney(amount);
-  const fronted = kind === "expense" && paidBy === "member" && member !== "";
-  const memberName = people.find((p) => p.id === member)?.name;
-  const memberIsHolder = fronted && member === unofficialHolderId;
-
   function reset() {
     setAmount("");
     setDescription("");
     setWho("");
     setCategory("");
     setMethod("none");
+    setProject("");
     setPaidBy("club");
     setMember("");
+    setDate(getOrgTodayDateString());
+    setDateTouched(false);
+    setReceipts([]);
+    setReceiptNote(null);
+    setEligibility(null);
+    setOverride(false);
+    checkedFor.current = "";
     setError(null);
+  }
+
+  async function addReceipt(file: File | undefined) {
+    if (!file) return;
+    setReceiptBusy(true);
+    setReceiptNote(null);
+    try {
+      const prepared = await prepareReceiptFile(file);
+      const supabase = createClient();
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("You're signed out. Sign in again.");
+      const path = `${auth.user.id}/${crypto.randomUUID()}.${prepared.ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from("finance-receipts")
+        .upload(path, prepared.blob, { contentType: prepared.mime });
+      if (uploadError) throw new Error("Couldn't upload the receipt. Try again.");
+      setReceipts((r) => [...r, { path, file_name: prepared.name, mime: prepared.mime, size_bytes: prepared.blob.size }]);
+
+      const read = await extractReceiptAction(path);
+      if (read.error || !read.draft) {
+        setReceiptNote(read.error ?? "Couldn't read that receipt. Fill the form in by hand.");
+        return;
+      }
+      const d = read.draft;
+      // Only fill what is still empty, so reading a receipt never overwrites what someone already typed.
+      if (!amount.trim() && d.total !== null) setAmount(d.total.toFixed(2));
+      if (!dateTouched && d.date) setDate(d.date);
+      if (!description.trim() && (d.description || d.vendor)) setDescription(d.description ?? d.vendor ?? "");
+      if (!who.trim() && d.vendor) setWho(d.vendor);
+      if (!category && d.category) setCategory(d.category);
+      setReceiptNote("Filled from the receipt. Check it before saving.");
+    } catch (e) {
+      setReceiptNote(e instanceof Error ? e.message : "Couldn't add that receipt.");
+    } finally {
+      setReceiptBusy(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  function removeReceipt(path: string) {
+    setReceipts((r) => r.filter((x) => x.path !== path));
+    void createClient().storage.from("finance-receipts").remove([path]); // best effort; an orphan file is harmless
+  }
+
+  async function checkSomeca() {
+    const text = description.trim();
+    if (kind !== "expense" || text.length < MIN_DESCRIPTION_TO_CHECK || checkedFor.current === text) return;
+    checkedFor.current = text;
+    setChecking(true);
+    const res = await checkEligibilityAction({ description: text, amount: cents && cents > 0 ? cents / 100 : 0, category: category || null });
+    setChecking(false);
+    if (res.error || !res.result) {
+      setEligibility(null);
+      checkedFor.current = "";
+      return;
+    }
+    setEligibility(res.result);
+    setOverride(false);
+    if (res.result.verdict === "not_eligible" && pool === "official") setPool("unofficial");
   }
 
   function save() {
@@ -103,7 +200,13 @@ export function EntryDialog({
     }
     setError(null);
     startTransition(async () => {
-      const result = await createEntry(checked.value);
+      const result = await createEntry({
+        ...checked.value,
+        project_id: project || null,
+        receipts: kind === "expense" ? receipts : [],
+        someca: kind === "expense" && eligibility ? { verdict: eligibility.verdict, reason: eligibility.reason, override } : null,
+        planned_id: plan?.id ?? null,
+      });
       if (result.error) {
         setError(result.error);
         return;
@@ -118,12 +221,12 @@ export function EntryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add an entry</DialogTitle>
+          <DialogTitle>{plan ? "Turn this plan into an expense" : "Add an entry"}</DialogTitle>
           <DialogDescription>Record money that already moved. Nothing here sends money.</DialogDescription>
         </DialogHeader>
 
         <div className="max-h-[65dvh] space-y-4 overflow-y-auto pr-1">
-          <div className="flex gap-2" role="group" aria-label="What kind of entry">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="What kind of entry">
             <FilterChip selected={kind === "expense"} onClick={() => chooseKind("expense")}>
               Spent
             </FilterChip>
@@ -135,6 +238,37 @@ export function EntryDialog({
             </FilterChip>
           </div>
 
+          {kind === "expense" && (
+            <div className="space-y-2">
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/*,.heic,.heif,application/pdf"
+                className="sr-only"
+                aria-label="Upload a receipt"
+                onChange={(e) => addReceipt(e.target.files?.[0])}
+              />
+              <Button type="button" variant="outline" size="sm" disabled={receiptBusy || receipts.length >= 5} onClick={() => fileInput.current?.click()}>
+                {receiptBusy ? <Loader2 className="animate-spin" aria-hidden /> : <Paperclip aria-hidden />}
+                {receiptBusy ? "Reading the receipt…" : "Upload a receipt"}
+              </Button>
+              {receipts.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {receipts.map((r) => (
+                    <li key={r.path} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold">
+                      <FileText className="size-3.5 shrink-0" aria-hidden />
+                      <span className="truncate">{r.file_name}</span>
+                      <button type="button" aria-label={`Remove ${r.file_name}`} onClick={() => removeReceipt(r.path)} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <X className="size-3.5" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {receiptNote && <p className="text-sm text-muted-foreground">{receiptNote}</p>}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="entry-amount">Amount</Label>
@@ -142,7 +276,15 @@ export function EntryDialog({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="entry-date">Date</Label>
-              <Input id="entry-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <Input
+                id="entry-date"
+                type="date"
+                value={date}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setDateTouched(true);
+                }}
+              />
             </div>
           </div>
 
@@ -151,15 +293,38 @@ export function EntryDialog({
             <Input
               id="entry-desc"
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                if (eligibility) setEligibility(null);
+              }}
+              onBlur={checkSomeca}
               placeholder={kind === "income" ? "Boba fundraiser revenue" : kind === "expense" ? "Pizza for the general meeting" : "Moving cash to the SOMeCA account"}
             />
+            {kind === "expense" && (checking || eligibility) && (
+              <div className="flex flex-wrap items-start gap-2 text-sm" aria-live="polite">
+                {checking ? (
+                  <span className="text-muted-foreground">Checking the SOMeCA rules…</span>
+                ) : (
+                  eligibility && (
+                    <>
+                      <Badge variant={VERDICT_VARIANT[eligibility.verdict]}>SOMeCA: {VERDICT_LABELS[eligibility.verdict]}</Badge>
+                      <span className="min-w-0 flex-1 text-muted-foreground">{eligibility.reason}</span>
+                    </>
+                  )
+                )}
+              </div>
+            )}
+            {eligibility?.verdict === "not_eligible" && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={override} onCheckedChange={(c) => setOverride(c === true)} aria-label="I checked with SOMeCA" />I checked with SOMeCA, so allow Official
+              </label>
+            )}
           </div>
 
           {kind === "expense" && (
             <div className="space-y-2">
               <Label>Who paid?</Label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <FilterChip selected={paidBy === "club"} onClick={() => setPaidBy("club")}>
                   Club funds
                 </FilterChip>
@@ -201,7 +366,16 @@ export function EntryDialog({
             !fronted && (
               <div className="space-y-1.5">
                 <Label>{kind === "income" ? "Which pool did it go into?" : "Which pool paid?"}</Label>
-                <SimpleSelect value={pool} onChange={(v) => setPool(v as PoolChoice)} options={POOL_OPTIONS} placeholder="Pick a pool" label="Pool" />
+                <SimpleSelect
+                  value={pool}
+                  onChange={(v) => setPool(v as PoolChoice)}
+                  options={kind === "income" ? poolOptions.map((o) => ({ ...o, disabled: false, label: o.value === "official" ? "Official (SOMeCA)" : o.label })) : poolOptions}
+                  placeholder="Pick a pool"
+                  label="Pool"
+                />
+                {kind === "expense" && officialBlocked && (
+                  <p className="text-sm text-muted-foreground">SOMeCA won&apos;t cover this, so Official is greyed out. Use Unofficial, or tick the box above if you checked with SOMeCA.</p>
+                )}
                 {pool === "unsure" && (
                   <p className="text-sm text-muted-foreground">Saved as &ldquo;Needs a pool&rdquo;. It stays out of both balances until someone picks one.</p>
                 )}
@@ -231,6 +405,18 @@ export function EntryDialog({
                   <SimpleSelect value={method} onChange={setMethod} options={METHODS} placeholder="Not recorded" label="Payment method" />
                 </div>
               </div>
+              {projects.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label>Fundraiser or event (optional)</Label>
+                  <SimpleSelect
+                    value={project || "none"}
+                    onChange={(v) => setProject(v === "none" ? "" : v)}
+                    placeholder="None"
+                    label="Fundraiser or event"
+                    options={[{ value: "none", label: "None" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+                  />
+                </div>
+              )}
             </>
           )}
 
@@ -245,7 +431,7 @@ export function EntryDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={pending}>
+          <Button onClick={save} disabled={pending || receiptBusy}>
             {pending ? "Saving…" : "Save entry"}
           </Button>
         </DialogFooter>
