@@ -26,6 +26,9 @@ class ThreadHolder {
   }
 }
 
+/** A receipt waiting beside the text box; previewUrl is a local blob URL of the shrunken image (null for PDFs). */
+type PendingReceipt = ReceiptMarker & { previewUrl: string | null };
+
 type ProposalOutput = { status?: string; proposalId?: string; preview?: string; warning?: string; editable?: Record<string, string> };
 
 export function ChatPanel({
@@ -53,14 +56,18 @@ export function ChatPanel({
   const [dragOver, setDragOver] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
   /** Receipts attached but not sent yet, so words can be added first. */
-  const [pending, setPending] = useState<ReceiptMarker[]>([]);
+  const [pending, setPending] = useState<PendingReceipt[]>([]);
+  const dropPending = (items: PendingReceipt[]) => {
+    items.forEach((r) => r.previewUrl && URL.revokeObjectURL(r.previewUrl));
+    void deleteUploadedReceipts(items.map((r) => r.path));
+  };
   const pendingRef = useRef(pending);
   useEffect(() => {
     pendingRef.current = pending;
   }, [pending]);
   // Leaving the chat with receipts still waiting next to the text box: delete them from storage.
   useEffect(() => {
-    const abandon = () => void deleteUploadedReceipts(pendingRef.current.map((r) => r.path));
+    const abandon = () => dropPending(pendingRef.current);
     window.addEventListener("pagehide", abandon);
     return () => {
       window.removeEventListener("pagehide", abandon);
@@ -104,6 +111,7 @@ export function ChatPanel({
     const t = text.trim();
     if ((!t && pending.length === 0) || busy || t.length > MAX_CHARS) return;
     sendMessage({ text: pending.length ? receiptMessage(pending, t) : t });
+    pending.forEach((r) => r.previewUrl && URL.revokeObjectURL(r.previewUrl));
     setPending([]);
     setInput("");
   }
@@ -115,10 +123,10 @@ export function ChatPanel({
     setAttachError(null);
     setReading(true);
     try {
-      const uploaded: ReceiptMarker[] = [];
+      const uploaded: PendingReceipt[] = [];
       for (const f of picked) {
         const ref = await uploadReceiptFile(f);
-        uploaded.push({ path: ref.path, name: ref.file_name, size: ref.size_bytes, takenOn: ref.taken_on ?? undefined });
+        uploaded.push({ path: ref.path, name: ref.file_name, size: ref.size_bytes, takenOn: ref.taken_on ?? undefined, previewUrl: ref.preview_url });
       }
       setPending((cur) => [...cur, ...uploaded].slice(0, 5));
       inputRef.current?.focus();
@@ -132,7 +140,7 @@ export function ChatPanel({
   function newChat() {
     thread.set(null);
     setMessages([]);
-    void deleteUploadedReceipts(pending.map((r) => r.path));
+    dropPending(pending);
     setPending([]);
   }
 
@@ -209,13 +217,22 @@ export function ChatPanel({
       {pending.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2 px-1">
           {pending.map((r) => (
-            <span key={r.path} className="inline-flex max-w-full items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs">
-              <Paperclip className="size-3 shrink-0" />
-              <span className="truncate">{r.name}</span>
-              {r.takenOn && <span className="shrink-0 text-muted-foreground">taken {r.takenOn}</span>}
+            <span key={r.path} className="inline-flex max-w-full items-center gap-2 rounded-2xl border bg-card p-1.5 pr-3 text-xs">
+              {r.previewUrl ? (
+                <a href={r.previewUrl} target="_blank" rel="noreferrer" title="Open full size" className="shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={r.previewUrl} alt={`Preview of ${r.name}`} className="size-12 rounded-lg border object-cover object-top" />
+                </a>
+              ) : (
+                <span className="grid size-12 shrink-0 place-items-center rounded-lg border bg-muted"><Paperclip className="size-4" /></span>
+              )}
+              <span className="min-w-0">
+                <span className="block max-w-40 truncate">{r.name}</span>
+                {r.takenOn && <span className="block text-muted-foreground">taken {r.takenOn}</span>}
+              </span>
               <button type="button" aria-label={`Remove ${r.name}`} className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => {
                   setPending((cur) => cur.filter((x) => x.path !== r.path));
-                  void deleteUploadedReceipts([r.path]);
+                  dropPending([r]);
                 }}>
                 <X className="size-3" />
               </button>
