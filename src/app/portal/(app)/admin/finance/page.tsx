@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getFinanceSnapshot } from "@/lib/data/finance";
 import { computePoolBalance, computeUnassignedSpend } from "@/lib/finance/balances";
 import { computeOwed } from "@/lib/finance/owed";
+import { daysSinceReconciled } from "@/lib/finance/reconcile";
+import { getOrgTodayDateString } from "@/lib/date";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { plannedTotalCents, projectSummary } from "@/lib/finance/planned";
@@ -13,7 +15,7 @@ import { RulesPanel } from "./rules-panel";
 export const metadata: Metadata = { title: "Finance" };
 
 export default async function FinanceOverviewPage() {
-  const { configs, entries, allocations, custody, people, projects, planned, rules } = await getFinanceSnapshot();
+  const { configs, entries, allocations, custody, people, projects, planned, rules, reconciliations } = await getFinanceSnapshot();
 
   const unofficialConfig = configs.find((c) => c.pool === "unofficial");
   const officialConfig = configs.find((c) => c.pool === "official");
@@ -54,6 +56,7 @@ export default async function FinanceOverviewPage() {
           owedCents={owedCents}
           plannedCents={plannedTotalCents(planned, "unofficial")}
           unassignedCents={unassigned}
+          daysSinceChecked={unofficialConfig ? daysSinceReconciled(unofficialConfig, reconciliations, getOrgTodayDateString()) : null}
           custody={custody.filter((c) => c.pool === "unofficial")}
           people={active}
         />
@@ -65,6 +68,7 @@ export default async function FinanceOverviewPage() {
           owedCents={null}
           plannedCents={plannedTotalCents(planned, "official")}
           unassignedCents={0}
+          daysSinceChecked={officialConfig ? daysSinceReconciled(officialConfig, reconciliations, getOrgTodayDateString()) : null}
           custody={custody.filter((c) => c.pool === "official")}
           people={active}
         />

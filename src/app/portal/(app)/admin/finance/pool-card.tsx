@@ -14,6 +14,7 @@ export function PoolCard({
   owedCents,
   plannedCents,
   unassignedCents,
+  daysSinceChecked,
   custody,
   people,
 }: {
@@ -28,6 +29,8 @@ export function PoolCard({
   plannedCents: number;
   /** Club-paid spending that is still "Not sure". */
   unassignedCents: number;
+  /** Days since the real balance was last compared to the tracker; null when the pool isn't set up. */
+  daysSinceChecked: number | null;
   custody: CustodyRecord[];
   people: { id: string; name: string }[];
 }) {
@@ -76,6 +79,13 @@ export function PoolCard({
       )}
 
       <div className="mt-auto space-y-3 border-t pt-4">
+        {daysSinceChecked !== null && (
+          <p className="text-sm">
+            <Link href="/portal/admin/finance/reports" className="font-semibold text-link underline-offset-4 hover:underline">
+              {daysSinceChecked === 0 ? "Checked today" : `Last checked ${daysSinceChecked} ${daysSinceChecked === 1 ? "day" : "days"} ago`}
+            </Link>
+          </p>
+        )}
         <p className="text-sm">
           <span className="text-muted-foreground">Held by </span>
           {holder ? (
