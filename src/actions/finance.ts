@@ -648,12 +648,18 @@ export async function markCollectionPaid(input: {
       .single();
     if (error || !entry) return rollback(error?.message ?? "Could not record a payment.");
 
-    const { error: itemError } = await supabase
+    // Only flip the row if nobody changed it since we read it, so a double click can't record two payments.
+    const { data: flipped, error: itemError } = await supabase
       .from("finance_collection_items")
       .update({ status: "paid", entry_id: entry.id, paid_date: input.date })
-      .eq("id", item.id);
+      .eq("id", item.id)
+      .eq("status", item.status)
+      .select("id");
+    if (itemError || !flipped || flipped.length === 0) {
+      await supabase.from("finance_entries").delete().eq("id", entry.id);
+      return rollback(itemError?.message ?? `${item.name} was just changed by someone else. Reload and try again.`);
+    }
     created.push({ itemId: item.id, entryId: entry.id, wasStatus: item.status });
-    if (itemError) return rollback(itemError.message);
   }
 
   await logAudit(denied.profile.id, "finance.collection_paid", collection.name, `${items.length} paid`);
