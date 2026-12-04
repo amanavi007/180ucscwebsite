@@ -6,6 +6,9 @@ import { computeOwed } from "@/lib/finance/owed";
 import type { Allocation, LedgerEntry, Pool, PoolConfig } from "@/lib/finance/types";
 import type { PlannedItem } from "@/lib/finance/planned";
 import { DEFAULT_SOMECA_RULES } from "@/lib/finance/someca";
+import { collectionStats, type CollectionItem, type CollectionKind } from "@/lib/finance/collections";
+import { daysSinceReconciled, type Reconciliation } from "@/lib/finance/reconcile";
+import { getOrgTodayDateString } from "@/lib/date";
 
 export interface CustodyRecord {
   id: string;
@@ -30,6 +33,21 @@ export interface FinanceSnapshot {
   rules: string;
   /** Receipt files attached, by entry id. */
   receiptCounts: Record<string, number>;
+  collections: FinanceCollection[];
+  collectionItems: CollectionItem[];
+  /** Newest first. */
+  reconciliations: Reconciliation[];
+  budgets: { quarter_id: string; category: string; amount: number }[];
+}
+
+export interface FinanceCollection {
+  id: string;
+  name: string;
+  kind: CollectionKind;
+  amount: number;
+  quarter_id: string | null;
+  pool: Pool | null;
+  closed: boolean;
 }
 
 export interface FinanceProject {
@@ -45,7 +63,7 @@ export const SOMECA_RULES_KEY = "finance_someca_rules";
 /** The whole finance picture. A club ledger is small (hundreds of rows), so pages read it all and compute in code. */
 export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
   const supabase = await createClient();
-  const [configs, entries, allocations, custody, people, projects, planned, rules, receipts] = await Promise.all([
+  const [configs, entries, allocations, custody, people, projects, planned, rules, receipts, collections, collectionItems, reconciliations, budgets] = await Promise.all([
     supabase.from("finance_pools").select("pool, opening_balance, counts_from"),
     fetchAllPages<LedgerEntry>((from, to) =>
       supabase
@@ -81,12 +99,30 @@ export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
     fetchAllPages<{ entry_id: string }>((from, to) =>
       supabase.from("finance_receipts").select("entry_id").order("id").range(from, to),
     ),
+    supabase.from("finance_collections").select("id, name, kind, amount, quarter_id, pool, closed").order("created_at", { ascending: false }),
+    fetchAllPages<CollectionItem>((from, to) =>
+      supabase
+        .from("finance_collection_items")
+        .select("id, collection_id, member_id, name, amount, status, entry_id, waived_reason")
+        .order("name")
+        .order("id")
+        .range(from, to),
+    ),
+    supabase
+      .from("finance_reconciliations")
+      .select("id, pool, as_of, actual_balance, computed_balance, difference, note, reconciled_by, signed_off_by, signed_off_at, created_at")
+      .order("as_of", { ascending: false })
+      .order("created_at", { ascending: false }),
+    supabase.from("finance_budgets").select("quarter_id, category, amount"),
   ]);
   if (configs.error) throw configs.error;
   if (custody.error) throw custody.error;
   if (people.error) throw people.error;
   if (projects.error) throw projects.error;
   if (planned.error) throw planned.error;
+  if (collections.error) throw collections.error;
+  if (reconciliations.error) throw reconciliations.error;
+  if (budgets.error) throw budgets.error;
 
   const names = new Map(people.data.map((p) => [p.id, p.name]));
   return {
@@ -102,6 +138,10 @@ export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
       acc[r.entry_id] = (acc[r.entry_id] ?? 0) + 1;
       return acc;
     }, {}),
+    collections: collections.data,
+    collectionItems,
+    reconciliations: reconciliations.data,
+    budgets: budgets.data,
   };
 }
 
@@ -111,15 +151,30 @@ export function currentHolder(custody: CustodyRecord[], pool: Pool): CustodyReco
 }
 
 const OLD_OWED_DAYS = 14;
+const STALE_RECONCILE_DAYS = 30;
 
 /** Counts for the admin "needs attention" list. */
-export async function getFinanceAttentionCounts(): Promise<{ financeNeedsPool: number; financeOwedOld: number }> {
-  const { entries, allocations } = await getFinanceSnapshot();
+export async function getFinanceAttentionCounts(): Promise<{
+  financeNeedsPool: number;
+  financeOwedOld: number;
+  financeStale: number;
+  financeUnsigned: number;
+  financeUnpaid: number;
+}> {
+  const snap = await getFinanceSnapshot();
+  const { entries, allocations } = snap;
   const financeNeedsPool = entries.filter(isNeedsPool).length;
   const cutoff = new Date(Date.now() - OLD_OWED_DAYS * 86_400_000).toISOString().slice(0, 10);
   let financeOwedOld = 0;
   for (const list of computeOwed(entries, allocations).values()) {
     financeOwedOld += list.filter((o) => o.expense.date < cutoff).length;
   }
-  return { financeNeedsPool, financeOwedOld };
+  const today = getOrgTodayDateString();
+  const financeStale = snap.configs.filter((c) => daysSinceReconciled(c, snap.reconciliations, today) > STALE_RECONCILE_DAYS).length;
+  const financeUnsigned = snap.reconciliations.filter((r) => !r.signed_off_by).length;
+  let financeUnpaid = 0;
+  for (const c of snap.collections.filter((x) => !x.closed)) {
+    financeUnpaid += collectionStats(snap.collectionItems.filter((i) => i.collection_id === c.id), entries).owedCount;
+  }
+  return { financeNeedsPool, financeOwedOld, financeStale, financeUnsigned, financeUnpaid };
 }

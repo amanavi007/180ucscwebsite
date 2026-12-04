@@ -5,11 +5,15 @@ import { generateText, Output } from "ai";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { buildModel } from "@/lib/assistant/provider";
-import { getFinanceSnapshot, SOMECA_RULES_KEY } from "@/lib/data/finance";
+import { currentHolder, getFinanceSnapshot, SOMECA_RULES_KEY } from "@/lib/data/finance";
 import { getOrgTodayDateString } from "@/lib/date";
 import { logAudit } from "@/lib/audit";
 import { isExec } from "@/lib/auth/roles";
+import { computePoolBalance } from "@/lib/finance/balances";
+import { buildRoster, effectiveStatus, incomeFieldsFor, type CollectionKind } from "@/lib/finance/collections";
 import { toCents } from "@/lib/finance/money";
+import { canSignOff, checkReconcileInput } from "@/lib/finance/reconcile";
+import { FINANCE_CATEGORIES } from "@/lib/finance/types";
 import { allocatePayback, computeOwed } from "@/lib/finance/owed";
 import { validateEntryInput, type EntryInput } from "@/lib/finance/validate";
 import type { ImportDraft } from "@/lib/finance/sheet-import";
@@ -511,4 +515,323 @@ export async function getReceiptUrls(entryId: string): Promise<{ name: string; u
     if (data?.signedUrl) out.push({ name: r.file_name, url: data.signedUrl });
   }
   return out;
+}
+
+// ---- Collections (member dues, jacket orders) ----
+
+const COLLECTION_KINDS: CollectionKind[] = ["dues", "merch", "other"];
+const MAX_ROSTER = 400;
+
+export async function createCollection(input: {
+  name: string;
+  kind: CollectionKind;
+  amount: number;
+  quarter_id: string | null;
+  member_ids: string[];
+  extra_names: string[];
+}): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const name = input.name.trim();
+  if (!name) return { error: "Give it a name." };
+  if (name.length > 80) return { error: "Keep the name under 80 characters." };
+  if (!COLLECTION_KINDS.includes(input.kind)) return { error: "Pick a type." };
+  if (!Number.isFinite(input.amount) || input.amount <= 0 || toCents(input.amount) / 100 !== input.amount) {
+    return { error: "Enter an amount above $0 with at most two decimals." };
+  }
+
+  const { people } = await getFinanceSnapshot();
+  const chosen = new Set(input.member_ids);
+  const members = people.filter((p) => chosen.has(p.id));
+  const roster = buildRoster(members, input.extra_names, input.amount);
+  if (roster.length === 0) return { error: "Add at least one person." };
+  if (roster.length > MAX_ROSTER) return { error: `Up to ${MAX_ROSTER} people per collection.` };
+
+  const supabase = await createClient();
+  const { data: collection, error } = await supabase
+    .from("finance_collections")
+    .insert({ name, kind: input.kind, amount: input.amount, quarter_id: input.quarter_id || null, created_by: denied.profile.id })
+    .select("id")
+    .single();
+  if (error || !collection) return { error: error?.message ?? "Could not create the collection." };
+
+  const { error: itemsError } = await supabase
+    .from("finance_collection_items")
+    .insert(roster.map((r) => ({ collection_id: collection.id, member_id: r.member_id, name: r.name, amount: r.amount })));
+  if (itemsError) {
+    await supabase.from("finance_collections").delete().eq("id", collection.id);
+    return { error: itemsError.message };
+  }
+
+  await logAudit(denied.profile.id, "finance.collection_created", name, `${roster.length} people at $${input.amount.toFixed(2)}`);
+  refresh();
+  return {};
+}
+
+export async function addCollectionRows(collection_id: string, member_ids: string[], extra_names: string[]): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const { people, collections, collectionItems } = await getFinanceSnapshot();
+  const collection = collections.find((c) => c.id === collection_id);
+  if (!collection) return { error: "That collection doesn't exist." };
+
+  const already = new Set(collectionItems.filter((i) => i.collection_id === collection_id).map((i) => i.name.trim().toLowerCase()));
+  const chosen = new Set(member_ids);
+  const roster = buildRoster(people.filter((p) => chosen.has(p.id)), extra_names, collection.amount).filter(
+    (r) => !already.has(r.name.toLowerCase()),
+  );
+  if (roster.length === 0) return { error: "Everyone you picked is already on it." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("finance_collection_items")
+    .insert(roster.map((r) => ({ collection_id, member_id: r.member_id, name: r.name, amount: r.amount })));
+  if (error) return { error: error.message };
+
+  await logAudit(denied.profile.id, "finance.collection_created", collection.name, `added ${roster.length}`);
+  refresh();
+  return {};
+}
+
+export async function markCollectionPaid(input: {
+  collection_id: string;
+  item_ids: string[];
+  date: string;
+  method: string | null;
+}): Promise<ActionResult & { marked?: number }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (input.item_ids.length === 0) return { error: "Tick who paid first." };
+
+  const { collections, collectionItems, entries } = await getFinanceSnapshot();
+  const collection = collections.find((c) => c.id === input.collection_id);
+  if (!collection) return { error: "That collection doesn't exist." };
+  if (collection.closed) return { error: "That collection is closed. Reopen it first." };
+
+  const wanted = new Set(input.item_ids);
+  const items = collectionItems.filter((i) => i.collection_id === collection.id && wanted.has(i.id));
+  if (items.length !== wanted.size) return { error: "One of those rows no longer exists." };
+  // effectiveStatus: a row whose payment was voided in the ledger counts as owed again, so it can be marked paid again.
+  const notOwed = items.find((i) => effectiveStatus(i, entries) !== "owed");
+  if (notOwed) return { error: `${notOwed.name} is already ${effectiveStatus(notOwed, entries)}.` };
+
+  const supabase = await createClient();
+  const created: { itemId: string; entryId: string; wasStatus: "owed" | "paid" | "waived" }[] = [];
+  const rollback = async (message: string): Promise<ActionResult> => {
+    for (const c of created) {
+      await supabase.from("finance_entries").delete().eq("id", c.entryId);
+      await supabase.from("finance_collection_items").update({ status: c.wasStatus, entry_id: null, paid_date: null }).eq("id", c.itemId);
+    }
+    return { error: message };
+  };
+
+  for (const item of items) {
+    const fields = incomeFieldsFor(item, collection, { date: input.date, method: input.method, pool: collection.pool });
+    const checked = validateEntryInput(fields);
+    if (!checked.ok) return rollback(checked.error);
+
+    const { data: entry, error } = await supabase
+      .from("finance_entries")
+      .insert({
+        date: fields.date,
+        type: "income",
+        pool: fields.pool,
+        amount: fields.amount,
+        counterparty_member_id: item.member_id,
+        counterparty_name: fields.counterparty_name,
+        method: (fields.method as PayMethod | null) || null,
+        category: fields.category,
+        description: fields.description,
+        created_by: denied.profile.id,
+      })
+      .select("id")
+      .single();
+    if (error || !entry) return rollback(error?.message ?? "Could not record a payment.");
+
+    const { error: itemError } = await supabase
+      .from("finance_collection_items")
+      .update({ status: "paid", entry_id: entry.id, paid_date: input.date })
+      .eq("id", item.id);
+    created.push({ itemId: item.id, entryId: entry.id, wasStatus: item.status });
+    if (itemError) return rollback(itemError.message);
+  }
+
+  await logAudit(denied.profile.id, "finance.collection_paid", collection.name, `${items.length} paid`);
+  refresh();
+  return { marked: items.length };
+}
+
+export async function markCollectionUnpaid(item_id: string): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const supabase = await createClient();
+  const { data: item } = await supabase.from("finance_collection_items").select("id, name, status, entry_id").eq("id", item_id).maybeSingle();
+  if (!item) return { error: "That row doesn't exist." };
+  if (item.status !== "paid") return { error: "That row isn't marked paid." };
+
+  if (item.entry_id) {
+    await supabase
+      .from("finance_entries")
+      .update({ voided_at: new Date().toISOString(), voided_by: denied.profile.id, void_reason: "Marked unpaid" })
+      .eq("id", item.entry_id)
+      .is("voided_at", null);
+  }
+  const { error } = await supabase
+    .from("finance_collection_items")
+    .update({ status: "owed", entry_id: null, paid_date: null })
+    .eq("id", item_id);
+  if (error) return { error: error.message };
+
+  await logAudit(denied.profile.id, "finance.collection_unpaid", item.name);
+  refresh();
+  return {};
+}
+
+export async function waiveCollectionItem(item_id: string, reason: string): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (!reason.trim()) return { error: "Say why it's waived." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("finance_collection_items")
+    .update({ status: "waived", waived_reason: reason.trim().slice(0, 200), waived_by: denied.profile.id })
+    .eq("id", item_id)
+    .eq("status", "owed")
+    .select("name");
+  if (error) return { error: error.message };
+  if (!data || data.length === 0) return { error: "Only an unpaid row can be waived." };
+
+  await logAudit(denied.profile.id, "finance.collection_waived", data[0].name, reason.trim());
+  refresh();
+  return {};
+}
+
+export async function closeCollection(id: string, closed: boolean): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const supabase = await createClient();
+  const { error } = await supabase.from("finance_collections").update({ closed }).eq("id", id);
+  if (error) return { error: error.message };
+  refresh();
+  return {};
+}
+
+// ---- Monthly check ----
+
+export async function reconcilePool(input: {
+  pool: Pool;
+  as_of: string;
+  actual_balance: number;
+  note: string;
+}): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (!isPool(input.pool)) return { error: "Pick a pool." };
+
+  const { configs, entries } = await getFinanceSnapshot();
+  const config = configs.find((c) => c.pool === input.pool);
+  const checked = checkReconcileInput({ config, asOf: input.as_of, today: getOrgTodayDateString(), actual: input.actual_balance });
+  if (!checked.ok) return { error: checked.error };
+
+  const computedCents = computePoolBalance(input.pool, config!, entries, input.as_of);
+  const differenceCents = toCents(input.actual_balance) - computedCents;
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("finance_reconciliations").insert({
+    pool: input.pool,
+    as_of: input.as_of,
+    actual_balance: input.actual_balance,
+    computed_balance: computedCents / 100,
+    difference: differenceCents / 100,
+    note: input.note.trim().slice(0, 300) || null,
+    reconciled_by: denied.profile.id,
+  });
+  if (error) return { error: error.message };
+
+  await logAudit(denied.profile.id, "finance.reconciled", input.pool, differenceCents === 0 ? "matches" : `off by $${(differenceCents / 100).toFixed(2)}`);
+  refresh();
+  return {};
+}
+
+export async function signOffReconciliation(id: string): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+
+  const { reconciliations, custody } = await getFinanceSnapshot();
+  const rec = reconciliations.find((r) => r.id === id);
+  if (!rec) return { error: "That check doesn't exist." };
+  const allowed = canSignOff({ signerId: denied.profile.id, holderId: currentHolder(custody, rec.pool)?.holder_id ?? null, rec });
+  if (!allowed.ok) return { error: allowed.error };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("finance_reconciliations")
+    .update({ signed_off_by: denied.profile.id, signed_off_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("signed_off_by", null)
+    .select("id");
+  if (error) return { error: error.message };
+  if (!data || data.length === 0) return { error: "That check was already signed off." };
+
+  await logAudit(denied.profile.id, "finance.signed_off", rec.pool, rec.as_of);
+  refresh();
+  return {};
+}
+
+export async function saveBudgets(input: {
+  quarter_id: string;
+  budgets: { category: string; amount: number }[];
+}): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (!input.quarter_id) return { error: "Pick a quarter." };
+
+  const valid = new Set<string>(FINANCE_CATEGORIES);
+  for (const b of input.budgets) {
+    if (!valid.has(b.category)) return { error: `"${b.category}" isn't a category.` };
+    if (!Number.isFinite(b.amount) || b.amount < 0 || toCents(b.amount) / 100 !== b.amount) {
+      return { error: `Enter ${b.category} as dollars and cents, $0 or more.` };
+    }
+  }
+
+  const supabase = await createClient();
+  const keep = input.budgets.filter((b) => b.amount > 0);
+  const drop = input.budgets.filter((b) => b.amount === 0).map((b) => b.category);
+  if (keep.length > 0) {
+    const { error } = await supabase
+      .from("finance_budgets")
+      .upsert(keep.map((b) => ({ quarter_id: input.quarter_id, category: b.category, amount: b.amount })), { onConflict: "quarter_id,category" });
+    if (error) return { error: error.message };
+  }
+  for (const category of drop) {
+    await supabase.from("finance_budgets").delete().eq("quarter_id", input.quarter_id).eq("category", category);
+  }
+
+  await logAudit(denied.profile.id, "finance.budget_saved", "Quarter budget", `${keep.length} categories`);
+  refresh();
+  return {};
+}
+
+export async function setupPool(input: { pool: Pool; opening_balance: number; counts_from: string }): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (input.pool !== "official") return { error: "Only the Official pool is set up here." };
+  if (!Number.isFinite(input.opening_balance) || toCents(input.opening_balance) / 100 !== input.opening_balance) {
+    return { error: "Enter the opening balance as dollars and cents." };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.counts_from)) return { error: "Pick a valid start date." };
+
+  const { configs } = await getFinanceSnapshot();
+  if (configs.some((c) => c.pool === input.pool)) return { error: "That pool is already set up." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("finance_pools")
+    .insert({ pool: input.pool, opening_balance: input.opening_balance, counts_from: input.counts_from });
+  if (error) return { error: error.message };
+
+  await logAudit(denied.profile.id, "finance.pool_setup", input.pool, `$${input.opening_balance.toFixed(2)} from ${input.counts_from}`);
+  refresh();
+  return {};
 }
