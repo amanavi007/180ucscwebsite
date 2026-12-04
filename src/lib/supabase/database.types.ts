@@ -952,6 +952,98 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["finance_planned"]["Insert"]>;
         Relationships: [];
       };
+      finance_collections: {
+        Row: {
+          id: string;
+          name: string;
+          kind: "dues" | "merch" | "other";
+          amount: number;
+          quarter_id: string | null;
+          pool: "unofficial" | "official" | null;
+          closed: boolean;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          kind?: "dues" | "merch" | "other";
+          amount: number;
+          quarter_id?: string | null;
+          pool?: "unofficial" | "official" | null;
+          closed?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["finance_collections"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_collection_items: {
+        Row: {
+          id: string;
+          collection_id: string;
+          member_id: string | null;
+          name: string;
+          amount: number;
+          status: "owed" | "paid" | "waived";
+          entry_id: string | null;
+          paid_date: string | null;
+          waived_reason: string | null;
+          waived_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          collection_id: string;
+          member_id?: string | null;
+          name: string;
+          amount: number;
+          status?: "owed" | "paid" | "waived";
+          entry_id?: string | null;
+          paid_date?: string | null;
+          waived_reason?: string | null;
+          waived_by?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["finance_collection_items"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_reconciliations: {
+        Row: {
+          id: string;
+          pool: "unofficial" | "official";
+          as_of: string;
+          actual_balance: number;
+          computed_balance: number;
+          difference: number;
+          note: string | null;
+          reconciled_by: string | null;
+          signed_off_by: string | null;
+          signed_off_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          pool: "unofficial" | "official";
+          as_of: string;
+          actual_balance: number;
+          computed_balance: number;
+          difference: number;
+          note?: string | null;
+          reconciled_by?: string | null;
+          signed_off_by?: string | null;
+          signed_off_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["finance_reconciliations"]["Insert"]>;
+        Relationships: [];
+      };
+      finance_budgets: {
+        Row: { id: string; quarter_id: string; category: string; amount: number };
+        Insert: { id?: string; quarter_id: string; category: string; amount: number };
+        Update: Partial<Database["public"]["Tables"]["finance_budgets"]["Insert"]>;
+        Relationships: [];
+      };
       finance_custody: {
         Row: { id: string; pool: "unofficial" | "official"; holder_id: string; from_date: string; note: string | null; created_at: string };
         Insert: { id?: string; pool: "unofficial" | "official"; holder_id: string; from_date: string; note?: string | null; created_at?: string };
