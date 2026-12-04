@@ -13,6 +13,9 @@ const LINKS: AdminNavItem[] = [
   { href: "/portal/admin/members", label: "Members", group: "admin-people" },
   { href: "/portal/admin/team-builder", label: "Team Builder", group: "admin-people", quarterScoped: true },
   { href: "/portal/admin/quarters", label: "Quarters", group: "admin-setup" },
+  { href: "/portal/admin/finance", label: "Overview", group: "admin-finance" },
+  { href: "/portal/admin/finance/ledger", label: "Ledger", group: "admin-finance" },
+  { href: "/portal/admin/finance/reimbursements", label: "Reimbursements", group: "admin-finance" },
   { href: "/portal/admin/coffee-chats", label: "Coffee Chats", group: "admin-scheduling" },
 ];
 
@@ -90,6 +93,16 @@ describe("parseMembersAction", () => {
     expect(parseMembersAction(["bulk-add"])).toBeNull();
     expect(parseMembersAction(undefined)).toBeNull();
     expect(parseMembersAction(null)).toBeNull();
+  });
+});
+
+describe("finance place", () => {
+  it("has an area label and the Ledger page finds its siblings, with Overview matching only exactly", () => {
+    expect(ADMIN_AREA_LABELS["admin-finance"]).toBe("Finance");
+    const loc = getAdminLocation("/portal/admin/finance/ledger", LINKS);
+    expect(loc?.areaLabel).toBe("Finance");
+    expect(loc?.page.label).toBe("Ledger");
+    expect(loc?.siblings.map((l) => l.label)).toEqual(["Overview", "Ledger", "Reimbursements"]);
   });
 });
 

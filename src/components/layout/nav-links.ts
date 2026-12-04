@@ -20,6 +20,9 @@ import {
   House,
   UserSearch,
   Send,
+  Wallet,
+  ArrowLeftRight,
+  HandCoins,
 } from "lucide-react";
 
 export type AdminGroup =
@@ -27,6 +30,7 @@ export type AdminGroup =
   | "admin-recruiting"
   | "admin-scheduling"
   | "admin-outreach"
+  | "admin-finance"
   | "admin-people"
   | "admin-setup";
 
@@ -135,6 +139,7 @@ export const ADMIN_PLACES: { key: AdminGroup; label: string; href: string; icon:
   { key: "admin-recruiting", label: "Recruiting", href: "/portal/admin/applicants", icon: UserSearch },
   { key: "admin-scheduling", label: "Scheduling", href: "/portal/admin/scheduling", icon: CalendarDays },
   { key: "admin-outreach", label: "Outreach", href: "/portal/admin/outreach", icon: Send },
+  { key: "admin-finance", label: "Finance", href: "/portal/admin/finance", icon: Wallet },
   { key: "admin-people", label: "People", href: "/portal/admin/members", icon: Users2 },
   { key: "admin-setup", label: "Setup", href: "/portal/admin/quarters", icon: SlidersHorizontal },
 ];
@@ -210,6 +215,32 @@ export const ADMIN_NAV_LINKS: NavLink[] = [
     execOnly: true,
     keywords: "outreach pause pace daily limit send window sender address follow up days test mode",
     group: "admin-outreach",
+  },
+  {
+    href: "/portal/admin/finance",
+    label: "Finance",
+    viewLabel: "Overview",
+    icon: Wallet,
+    execOnly: true,
+    keywords: "money funds balance unofficial official someca venmo zelle holder handoff custody owed treasurer",
+    group: "admin-finance",
+  },
+  {
+    href: "/portal/admin/finance/ledger",
+    label: "Finance Ledger",
+    viewLabel: "Ledger",
+    icon: ArrowLeftRight,
+    execOnly: true,
+    keywords: "money expenses income transactions spending fundraiser donation jacket import spreadsheet sheet transfer void",
+    group: "admin-finance",
+  },
+  {
+    href: "/portal/admin/finance/reimbursements",
+    label: "Reimbursements",
+    icon: HandCoins,
+    execOnly: true,
+    keywords: "money owed pay back paid back out of pocket fronted venmo zelle repay",
+    group: "admin-finance",
   },
   {
     href: "/portal/admin/members",

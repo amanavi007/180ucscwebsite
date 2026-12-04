@@ -10,7 +10,9 @@ export type AttentionKind =
   | "draft"
   | "team-page"
   | "outreach-replies"
-  | "outreach-attention";
+  | "outreach-attention"
+  | "finance-pool"
+  | "finance-owed";
 
 export interface AttentionItem {
   kind: AttentionKind;
@@ -37,6 +39,10 @@ export interface AttentionCounts {
   outreachReplies?: number | null;
   /** Outreach prospects stopped for a human look (thin research, a failed draft, a manual stop). */
   outreachNeedsAttention?: number | null;
+  /** Club-paid money entries recorded as "Not sure" that still need a pool. */
+  financeNeedsPool?: number | null;
+  /** Out-of-pocket expenses still unpaid after two weeks. */
+  financeOwedOld?: number | null;
 }
 
 export function countBelowThreshold(rows: { attendanceRate: number | null }[], threshold: number): number {
@@ -76,6 +82,23 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       label: `${plural(counts.outreachNeedsAttention, "outreach prospect needs", "outreach prospects need")} a look`,
       actionLabel: "Open outreach",
       href: companiesHref({ stage: "needs-you" }),
+    });
+  }
+
+  if (counts.financeOwedOld && counts.financeOwedOld > 0) {
+    items.push({
+      kind: "finance-owed",
+      label: `${plural(counts.financeOwedOld, "reimbursement has", "reimbursements have")} been unpaid for over 2 weeks`,
+      actionLabel: "Pay back",
+      href: "/portal/admin/finance/reimbursements",
+    });
+  }
+  if (counts.financeNeedsPool && counts.financeNeedsPool > 0) {
+    items.push({
+      kind: "finance-pool",
+      label: `${plural(counts.financeNeedsPool, "money entry needs", "money entries need")} a pool`,
+      actionLabel: "Pick a pool",
+      href: "/portal/admin/finance/ledger?filter=needs-pool",
     });
   }
 

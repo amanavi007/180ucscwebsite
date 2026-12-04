@@ -6,6 +6,7 @@ import { getPendingTeamSubmissionCount } from "@/lib/data/team-page";
 import { getOutreachAttentionCounts } from "@/lib/data/outreach";
 import { getPendingTaskReviewCount } from "@/lib/data/task-reviews";
 import { getCurrentProfile } from "@/lib/data/profile";
+import { getFinanceAttentionCounts } from "@/lib/data/finance";
 import {
   buildAttentionItems,
   countBelowThreshold,
@@ -28,7 +29,7 @@ export async function getAdminAttentionItems(
   /** Recruiting numbers the page has already fetched, so they are not fetched twice. */
   recruiting: { bookingsToMark?: number | null; applicantsWithoutReviewer?: number | null; interviewSlotShortfall?: number | null } = {},
 ): Promise<AttentionItem[]> {
-  const [stats, plans, pending, outreach, taskReviews] = await Promise.allSettled([
+  const [stats, plans, pending, outreach, taskReviews, finance] = await Promise.allSettled([
     quarterId
       ? Promise.all([getConsultantStatsRollup(quarterId), getAttendanceAlertThreshold(true)])
       : Promise.resolve(null),
@@ -36,11 +37,13 @@ export async function getAdminAttentionItems(
     getPendingTeamSubmissionCount(),
     getOutreachAttentionCounts(),
     getCurrentProfile().then((p) => getPendingTaskReviewCount(p.id)),
+    getFinanceAttentionCounts(),
   ]);
 
   const statsValue = valueOrNull(stats);
   const plansValue = valueOrNull(plans);
   const outreachValue = valueOrNull(outreach);
+  const financeValue = valueOrNull(finance);
 
   return buildAttentionItems({
     quarterId,
@@ -50,6 +53,8 @@ export async function getAdminAttentionItems(
     taskReviews: valueOrNull(taskReviews),
     outreachReplies: outreachValue?.replies ?? null,
     outreachNeedsAttention: outreachValue?.needsAttention ?? null,
+    financeNeedsPool: financeValue?.financeNeedsPool ?? null,
+    financeOwedOld: financeValue?.financeOwedOld ?? null,
     ...recruiting,
   });
 }

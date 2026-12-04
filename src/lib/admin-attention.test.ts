@@ -125,3 +125,28 @@ describe("task review attention item", () => {
     expect(buildAttentionItems({ ...CLEAR, taskReviews: null })).toEqual([]);
   });
 });
+
+describe("finance attention items", () => {
+  const base = { quarterId: null, lowAttendance: null, draftUnfinalized: null, pendingTeamSubmissions: null };
+  it("links entries that need a pool to the ledger filter", () => {
+    expect(buildAttentionItems({ ...base, financeNeedsPool: 2 })).toEqual([
+      {
+        kind: "finance-pool",
+        label: "2 money entries need a pool",
+        actionLabel: "Pick a pool",
+        href: "/portal/admin/finance/ledger?filter=needs-pool",
+      },
+    ]);
+  });
+  it("links old unpaid reimbursements to the reimbursements view, singular and plural", () => {
+    expect(buildAttentionItems({ ...base, financeOwedOld: 1 })[0].label).toBe("1 reimbursement has been unpaid for over 2 weeks");
+    expect(buildAttentionItems({ ...base, financeOwedOld: 3 })[0]).toMatchObject({
+      kind: "finance-owed",
+      label: "3 reimbursements have been unpaid for over 2 weeks",
+      href: "/portal/admin/finance/reimbursements",
+    });
+  });
+  it("adds nothing for zero or unavailable", () => {
+    expect(buildAttentionItems({ ...base, financeNeedsPool: 0, financeOwedOld: null })).toEqual([]);
+  });
+});
