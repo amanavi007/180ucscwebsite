@@ -22,7 +22,7 @@ export interface OwedGroup {
 
 const OLD_DAYS = 14;
 
-export function ReimbursementsView({ groups }: { groups: OwedGroup[] }) {
+export function ReimbursementsView({ groups, embedded = false }: { groups: OwedGroup[]; embedded?: boolean }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [paying, setPaying] = useState<OwedGroup | null>(null);
   const opened = groups.find((g) => g.memberId === openId) ?? null;
@@ -31,7 +31,8 @@ export function ReimbursementsView({ groups }: { groups: OwedGroup[] }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Reimbursements"
+        section={embedded}
+        title={embedded ? "The club owes members" : "Reimbursements"}
         description={groups.length === 0 ? "Money the club owes members who paid out of pocket." : `The club owes ${formatMoney(totalCents)} to ${groups.length} ${groups.length === 1 ? "person" : "people"}.`}
       />
 

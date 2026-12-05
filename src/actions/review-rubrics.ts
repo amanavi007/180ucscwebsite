@@ -28,6 +28,6 @@ export async function saveRubric(kind: ReviewKind, criteriaText: string, guideTe
   });
   if (error) return { error: "Could not save the rules. If someone else just saved, reload and try again." };
   await logAudit(profile.id, "review_rubric.save", KIND_LABELS[kind], `version ${current.version + 1}`);
-  revalidatePath("/portal/admin/review-rules");
+  revalidatePath("/portal/admin/settings");
   return {};
 }

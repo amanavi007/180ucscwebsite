@@ -112,9 +112,9 @@ export function ApplicantsWorkspace({
         <TabsList className="self-start">
           {[
             { value: "applicants", label: "Applicants", count: 0 },
-            { value: "queue", label: "My reviews", count: myToScore },
+            { value: "queue", label: "Score applicants", count: myToScore },
             { value: "progress", label: "Team progress", count: scoring.dashboard.totals.unassigned },
-            { value: "attendance", label: "Attendance", count: attendance.toMark.length },
+            { value: "attendance", label: "Info sessions", count: attendance.toMark.length },
           ].map((t) => (
             <TabsTrigger key={t.value} value={t.value} className="gap-2">
               {t.label}

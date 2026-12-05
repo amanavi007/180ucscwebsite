@@ -99,7 +99,7 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       kind: "finance-owed",
       label: `${plural(counts.financeOwedOld, "reimbursement has", "reimbursements have")} been unpaid for over 2 weeks`,
       actionLabel: "Pay back",
-      href: "/portal/admin/finance/reimbursements",
+      href: "/portal/admin/finance/owed#reimbursements",
     });
   }
   if (counts.financeNeedsPool && counts.financeNeedsPool > 0) {
@@ -131,7 +131,7 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       kind: "finance-unpaid",
       label: `${plural(counts.financeUnpaid, "collection payment is", "collection payments are")} still unpaid`,
       actionLabel: "Open collections",
-      href: "/portal/admin/finance/collections",
+      href: "/portal/admin/finance/owed#collections",
     });
   }
 

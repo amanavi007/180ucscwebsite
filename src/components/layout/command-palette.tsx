@@ -8,6 +8,7 @@ import {
   ListTodo,
   BookOpen,
   User,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { globalSearch, type SearchResult } from "@/actions/search";
@@ -15,6 +16,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { NAV_LINKS, ADMIN_NAV_LINKS, type NavLink } from "@/components/layout/nav-links";
+import { commonActions, matchActions, type PortalAction } from "@/lib/portal-find";
 
 const TYPE_ICON: Record<SearchResult["type"], LucideIcon> = {
   project: FolderKanban,
@@ -79,7 +81,7 @@ function matchPages(query: string, isExec: boolean): { link: NavLink; isAdmin: b
     (l) => ({ link: l, isAdmin: false }),
   );
 
-  if (!query.trim()) return topLevel.slice(0, 6);
+  if (!query.trim()) return topLevel.slice(0, 4);
 
   const adminSub = isExec ? ADMIN_NAV_LINKS.map((l) => ({ link: l, isAdmin: true })) : [];
   return [...topLevel, ...adminSub]
@@ -133,11 +135,19 @@ export function CommandPalette({
   }, [query, canSearch]);
 
   const pageMatches = matchPages(query, isExec);
+  // Actions lead: "someone paid" should offer "Mark dues paid" before it offers pages.
+  const actionMatches: PortalAction[] = query.trim() ? matchActions(query, isExec, 4) : commonActions(isExec, 4);
 
   const sections: Section[] = [];
+  if (actionMatches.length > 0) {
+    sections.push({
+      heading: query.trim() ? "Actions" : "Common actions",
+      items: actionMatches.map((a) => ({ key: `action-${a.label}`, icon: Zap, title: a.label, subtitle: a.where, href: a.href })),
+    });
+  }
   if (pageMatches.length > 0) {
     sections.push({
-      heading: query.trim() ? "Pages" : "Quick links",
+      heading: "Pages",
       items: pageMatches.map(({ link, isAdmin }) => ({
         key: `page-${link.href}`,
         icon: link.icon,
@@ -209,7 +219,7 @@ export function CommandPalette({
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <Input
             autoFocus
-            placeholder="Search pages, projects, tasks, resources, people..."
+            placeholder="What do you want to do? Or search pages, projects, people..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

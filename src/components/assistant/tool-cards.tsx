@@ -338,6 +338,8 @@ export function ToolCard({ toolName, output }: { toolName: string; output: unkno
       return <ListCard r={output as Result<Record<string, unknown>>} title="Quick links" row={(i) => ({ primary: String(i.title), secondary: str(i.description) ?? str(i.url), badge: str(i.category), href: /^https?:\/\//i.test(String(i.url)) ? String(i.url) : null })} />;
     case "notifications":
       return <ListCard r={output as Result<Record<string, unknown>>} title="Notifications" row={(i) => ({ primary: String(i.message), badge: str(i.when), href: safeHref(i.href) })} />;
+    case "where_to":
+      return <ListCard r={output as Result<Record<string, unknown>>} title="Where to go" row={(i) => ({ primary: String(i.what), secondary: str(i.where), badge: i.kind === "action" ? "Action" : "Page", href: safeHref(i.href) })} />;
     case "search":
       return <ListCard r={output as Result<Record<string, unknown>>} title="Search results" row={(i) => ({ primary: String(i.title), secondary: str(i.subtitle), badge: str(i.type), href: safeHref(i.href) })} />;
     case "member_stats":

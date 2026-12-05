@@ -45,7 +45,9 @@ export function CollectionsView({
   members,
   quarterId,
   holderName,
+  embedded = false,
 }: {
+  embedded?: boolean;
   cards: CollectionCard[];
   members: { id: string; name: string }[];
   quarterId: string | null;
@@ -101,7 +103,8 @@ export function CollectionsView({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Collections"
+        section={embedded}
+        title={embedded ? "Members owe the club" : "Collections"}
         description="Dues and jacket orders: one amount, everyone on the list, who has paid."
         actions={<Button onClick={() => setCreating(true)}>New collection</Button>}
       />

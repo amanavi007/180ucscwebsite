@@ -3,6 +3,7 @@ import { currentHolder, getFinanceSnapshot } from "@/lib/data/finance";
 import { getQuarters } from "@/lib/data/quarters";
 import { computeOwed } from "@/lib/finance/owed";
 import { LedgerView } from "./ledger-view";
+import { PlannedView } from "../planned/planned-view";
 
 export const metadata: Metadata = { title: "Finance Ledger" };
 
@@ -21,6 +22,7 @@ export default async function FinanceLedgerPage() {
   }
 
   return (
+    <div className="space-y-10">
     <LedgerView
       entries={entries}
       currentQuarterStart={quarters.find((q) => q.is_active)?.start_date ?? null}
@@ -38,5 +40,9 @@ export default async function FinanceLedgerPage() {
       lockedQuarters={closes.filter((c) => !c.reopened_at).map((c) => ({ quarter_name: c.quarter_name, start_date: c.start_date, end_date: c.end_date, reopened_at: null }))}
       unofficialHolderId={currentHolder(custody, "unofficial")?.holder_id ?? null}
     />
+    <section id="planned" aria-label="Planned expenses" className="scroll-mt-6">
+      <PlannedView embedded planned={planned} projects={projects.filter((p) => !p.closed).map((p) => ({ id: p.id, name: p.name }))} allProjects={projects.map((p) => ({ id: p.id, name: p.name }))} />
+    </section>
+    </div>
   );
 }

@@ -15,7 +15,7 @@ function revalidateAll() {
   revalidatePath("/portal");
   revalidatePath("/portal/calendar");
   revalidatePath("/portal/admin");
-  revalidatePath("/portal/admin/meeting-days");
+  revalidatePath("/portal/admin/quarters");
 }
 
 /** Sets the time every meeting day runs. Exec only. */

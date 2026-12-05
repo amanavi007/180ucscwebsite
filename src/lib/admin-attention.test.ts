@@ -143,7 +143,7 @@ describe("finance attention items", () => {
     expect(buildAttentionItems({ ...base, financeOwedOld: 3 })[0]).toMatchObject({
       kind: "finance-owed",
       label: "3 reimbursements have been unpaid for over 2 weeks",
-      href: "/portal/admin/finance/reimbursements",
+      href: "/portal/admin/finance/owed#reimbursements",
     });
   });
   it("flags stale checks, unsigned checks and unpaid collection rows", () => {
@@ -151,7 +151,7 @@ describe("finance attention items", () => {
     expect(items.map((i) => i.kind)).toEqual(["finance-stale", "finance-unsigned", "finance-unpaid"]);
     expect(items[0].label).toBe("1 money pool hasn't been checked against the real balance in over 30 days");
     expect(items[1].label).toBe("2 balance checks are waiting for a second exec to sign off");
-    expect(items[2]).toMatchObject({ label: "5 collection payments are still unpaid", href: "/portal/admin/finance/collections" });
+    expect(items[2]).toMatchObject({ label: "5 collection payments are still unpaid", href: "/portal/admin/finance/owed#collections" });
   });
   it("adds nothing for zero or unavailable", () => {
     expect(buildAttentionItems({ ...base, financeNeedsPool: 0, financeOwedOld: null, financeStale: 0, financeUnsigned: null, financeUnpaid: 0 })).toEqual([]);

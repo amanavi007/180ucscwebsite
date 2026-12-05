@@ -48,7 +48,7 @@ export async function setMeetingDatesForQuarter(
     `${dates.length} meeting day(s) set`,
   );
 
-  revalidatePath("/portal/admin/meeting-days");
+  revalidatePath("/portal/admin/quarters");
   revalidatePath("/portal/attendance");
   revalidatePath("/portal");
   return {};

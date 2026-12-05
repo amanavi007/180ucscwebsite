@@ -23,7 +23,9 @@ export function PlannedView({
   planned,
   projects,
   allProjects,
+  embedded = false,
 }: {
+  embedded?: boolean;
   planned: PlannedItem[];
   projects: { id: string; name: string }[];
   allProjects: { id: string; name: string }[];
@@ -61,13 +63,14 @@ export function PlannedView({
     <div className="space-y-6">
       {dialog}
       <PageHeader
-        title="Planned"
+        section={embedded}
+        title={embedded ? "Planned expenses" : "Planned"}
         description={
           unofficialTotal + officialTotal > 0
             ? `${formatMoney(unofficialTotal)} planned from Unofficial${officialTotal > 0 ? `, ${formatMoney(officialTotal)} from Official` : ""}. None of it has been spent.`
             : "Tentative costs you expect, so you can see what is coming."
         }
-        actions={<Button onClick={() => setAdding(true)}>Add plan</Button>}
+        actions={<Button variant={embedded ? "outline" : "default"} onClick={() => setAdding(true)}>Add plan</Button>}
       />
 
       <div className="flex flex-wrap items-center gap-2">

@@ -38,6 +38,7 @@ import {
 import type { Actor, ProposalStore } from "../proposals";
 import { buildWriteTools } from "./write-tools";
 import { runKnowledge } from "./knowledge-tool";
+import { runWhereTo } from "./where-to-tool";
 import { compactForModel } from "./compact";
 import type { ToolDeps } from "./types";
 
@@ -175,6 +176,13 @@ export function buildReadTools(areas: Area[], deps: ToolDeps): ToolSet {
     });
   }
   if (areas.includes("search")) {
+    tools.where_to = tool({
+      description:
+        "Where to do something in the portal: finds the page or action and its link. Use for 'where do I…', 'how do I mark/add/reset/change X', 'which page has…'. Give the user the link(s); never invent addresses.",
+      inputSchema: z.object({ query: z.string().min(2) }),
+      toModelOutput,
+      execute: ({ query }) => runWhereTo(deps, query),
+    });
     tools.search = tool({
       description: "Search projects, tasks, resources pages and people by name when no other tool fits.",
       inputSchema: z.object({ query: z.string().min(2) }),

@@ -52,7 +52,7 @@ export function PoolCard({
           <p className="font-heading text-5xl leading-none font-extrabold tabular-nums">{formatMoney(balanceCents)}</p>
           {owedCents !== null && owedCents > 0 && (
             <p className="mt-3 text-sm text-muted-foreground">
-              <Link href="/portal/admin/finance/reimbursements" className="font-semibold text-link underline-offset-4 hover:underline">
+              <Link href="/portal/admin/finance/owed#reimbursements" className="font-semibold text-link underline-offset-4 hover:underline">
                 Owed to members: {formatMoney(owedCents)}
               </Link>
               <span className="tabular-nums"> · {formatMoney(balanceCents - owedCents)} after paying them back</span>
@@ -60,7 +60,7 @@ export function PoolCard({
           )}
           {plannedCents > 0 && (
             <p className="mt-1 text-sm text-muted-foreground">
-              <Link href="/portal/admin/finance/planned" className="font-semibold text-link underline-offset-4 hover:underline">
+              <Link href="/portal/admin/finance/ledger#planned" className="font-semibold text-link underline-offset-4 hover:underline">
                 Planned: {formatMoney(plannedCents)}
               </Link>
               <span className="tabular-nums"> · {formatMoney(balanceCents - plannedCents - (owedCents ?? 0))} after owed and planned</span>

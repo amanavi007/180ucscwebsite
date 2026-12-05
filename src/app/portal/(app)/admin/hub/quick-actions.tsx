@@ -13,7 +13,7 @@ export function QuickActions({ quarterId }: { quarterId: string | null }) {
   const actions: QuickAction[] = [
     { label: "Add members", href: "/portal/admin/members?action=bulk-add", icon: UserPlus },
     { label: "Reset a password", href: "/portal/admin/members?action=find", icon: KeyRound },
-    { label: "Add a meeting day", href: withQuarterParam("/portal/admin/meeting-days", quarterId), icon: CalendarPlus },
+    { label: "Add a meeting day", href: `${withQuarterParam("/portal/admin/quarters", quarterId)}#meeting-days`, icon: CalendarPlus },
     { label: "Add availability", href: "/portal/admin/scheduling", icon: Coffee },
   ];
 
