@@ -9,6 +9,11 @@ import { isExec } from "@/lib/auth/roles";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { getActiveQuarter } from "@/lib/data/quarters";
 import { createClient } from "@/lib/supabase/server";
+import { GetSetUpCard } from "@/components/tutorial/get-set-up-card";
+import { ProjectTeamCard } from "@/components/tutorial/project-team-card";
+import { getMyProjects } from "@/lib/data/projects";
+import { getTutorialView } from "@/lib/data/tutorial";
+import { pmNames } from "@/lib/project-leads";
 import { HomeSidebar } from "./home-sidebar";
 
 export const metadata: Metadata = { title: "Home" };
@@ -48,14 +53,27 @@ export default async function AssistantPage() {
 
   const globalUsed = usageRes?.data?.[0]?.global_messages ?? 0;
 
+  const tutorial = await getTutorialView();
+  const myProject =
+    tutorial.projectCard === "assigned" ? ((await getMyProjects(profile.id, quarter.id).catch(() => []))[0] ?? null) : null;
+
   return (
     <div className="grid h-[calc(100dvh-9rem)] min-h-96 gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="flex min-h-0 min-w-0 flex-col">
-        <ChatPanel
-          greeting={greetingForHour(currentOrgHour())}
-          firstName={profile.name.split(" ")[0]}
-          execUsage={exec ? { used: globalUsed, cap: cfg.globalDailyCap } : null}
-        />
+      <div className="flex min-h-0 min-w-0 flex-col gap-4">
+        <GetSetUpCard view={tutorial} />
+        {tutorial.projectCard && (
+          <ProjectTeamCard
+            card={tutorial.projectCard}
+            project={myProject ? { id: myProject.id, name: myProject.client_name, pm: pmNames(myProject)[0] ?? null } : null}
+          />
+        )}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ChatPanel
+            greeting={greetingForHour(currentOrgHour())}
+            firstName={profile.name.split(" ")[0]}
+            execUsage={exec ? { used: globalUsed, cap: cfg.globalDailyCap } : null}
+          />
+        </div>
       </div>
       <div className="hidden min-h-0 xl:flex xl:flex-col">
         <HomeSidebar userId={profile.id} quarterId={quarter.id} isExec={exec} />
