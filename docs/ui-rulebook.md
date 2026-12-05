@@ -205,7 +205,7 @@ grep -rnE "text-\[(9|10|11)px\]" src/app/portal --include='*.tsx'
 for d in $(find src/app/portal -name page.tsx | xargs -n1 dirname); do grep -rqE "<h1|<PageHeader|<AuthShell|redirect\(" $d/*.tsx || echo "no title: $d"; done
 
 # 5. Lime text is only for forest backgrounds (expect only: selected pills in link-switch.tsx, admin-breadcrumb.tsx,
-#    application-card.tsx, segmented.tsx, ui/tabs.tsx, and the meeting card in home-sidebar.tsx)
+#    application-card.tsx, segmented.tsx, ui/tabs.tsx, the meeting card in home-sidebar.tsx, and the ticked box in tutorial/get-set-up-card.tsx)
 grep -rnE "(^|[^-a-z])text-primary([^-]|$)" src/app/portal src/app/login src/components --include='*.tsx' --exclude-dir=marketing
 
 # 6. Nothing that auto-sizes to its content may grow past the page (expect no output)

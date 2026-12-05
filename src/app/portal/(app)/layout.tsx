@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentProfile } from "@/lib/data/profile";
-import { getTutorialView } from "@/lib/data/tutorial";
+import { computeTutorial, parseTutorialState } from "@/lib/tutorial";
 import { AppShell } from "@/components/layout/app-shell";
 import { isExec, ELEVATED_ROLES } from "@/lib/auth/roles";
 
@@ -18,14 +18,21 @@ export default async function AppLayout({
   }
 
   const exec = isExec(profile.role);
-  const tutorial = await getTutorialView();
+  // Whether to welcome depends only on the saved state, so no extra queries on every page load. Home does the full read.
+  const showWelcome = computeTutorial({
+    state: parseTutorialState(profile.tutorial_state),
+    profileSubmitted: false,
+    profileApproved: false,
+    hasTeam: false,
+    now: new Date(),
+  }).showWelcome;
 
   return (
     <AppShell
       name={profile.name}
       role={profile.role}
       isExec={exec}
-      showWelcome={tutorial.showWelcome}
+      showWelcome={showWelcome}
       showAttendanceNotice={ELEVATED_ROLES.includes(profile.role) && profile.attendance_notice_seen_at === null}
     >
       {children}
