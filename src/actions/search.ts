@@ -92,7 +92,7 @@ export async function globalSearch(query: string): Promise<SearchResult[]> {
       type: "member",
       title: m.name,
       subtitle: roleLabel(m.role),
-      href: "/portal/directory",
+      href: `/portal/directory?person=${m.id}`,
     });
   }
 

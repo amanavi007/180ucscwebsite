@@ -47,6 +47,8 @@ export interface NavLink {
   group?: "work" | "people" | "reference" | AdminGroup;
   /** False for pages that are reached from another page or search, not from the sidebar rail. */
   rail?: boolean;
+  /** One short line under the name when the rail is open: what is in here. */
+  hint?: string;
   /** Short name for this page when it is shown as a view inside its place (the pill switch). Defaults to `label`. */
   viewLabel?: string;
 }
@@ -54,12 +56,14 @@ export interface NavLink {
 export const NAV_LINKS: NavLink[] = [
   {
     href: "/portal",
+    hint: "Your week and the assistant",
     label: "Home",
     icon: House,
     keywords: "assistant ai chat ask help home",
   },
   {
     href: "/portal/projects",
+    hint: "Your team and tasks",
     label: "Projects",
     icon: Kanban,
     group: "work",
@@ -73,6 +77,7 @@ export const NAV_LINKS: NavLink[] = [
   },
   {
     href: "/portal/calendar",
+    hint: "Meetings and deadlines",
     label: "Calendar",
     icon: CalendarDays,
     keywords: "meeting days deadlines events schedule",
@@ -80,6 +85,7 @@ export const NAV_LINKS: NavLink[] = [
   },
   {
     href: "/portal/directory",
+    hint: "Everyone, by team",
     label: "Directory",
     icon: Users,
     group: "people",
@@ -93,6 +99,7 @@ export const NAV_LINKS: NavLink[] = [
   },
   {
     href: "/portal/resources",
+    hint: "Guides, links, AI check",
     label: "Resources",
     icon: BookOpen,
     group: "reference",
@@ -121,15 +128,15 @@ export const NAV_LINKS: NavLink[] = [
   },
 ];
 
-/** The six places on the admin rail. `href` is where the place opens. */
-export const ADMIN_PLACES: { key: AdminGroup; label: string; href: string; icon: LucideIcon }[] = [
-  { key: "admin-today", label: "Today", href: "/portal/admin", icon: House },
-  { key: "admin-recruiting", label: "Recruiting", href: "/portal/admin/applicants", icon: UserSearch },
-  { key: "admin-scheduling", label: "Scheduling", href: "/portal/admin/scheduling", icon: CalendarDays },
-  { key: "admin-outreach", label: "Outreach", href: "/portal/admin/outreach", icon: Send },
-  { key: "admin-finance", label: "Finance", href: "/portal/admin/finance", icon: Wallet },
-  { key: "admin-people", label: "People", href: "/portal/admin/members", icon: Users2 },
-  { key: "admin-setup", label: "Setup", href: "/portal/admin/quarters", icon: SlidersHorizontal },
+/** The seven places on the admin rail, in the order they show, with the group each sits under. `href` is where the place opens. */
+export const ADMIN_PLACES: { key: AdminGroup; label: string; href: string; icon: LucideIcon; hint: string; section: string }[] = [
+  { key: "admin-today", label: "Today", href: "/portal/admin", icon: House, hint: "What needs you, activity", section: "Run" },
+  { key: "admin-people", label: "People", href: "/portal/admin/members", icon: Users2, hint: "Roster, teams, stats", section: "Run" },
+  { key: "admin-recruiting", label: "Recruiting", href: "/portal/admin/applicants", icon: UserSearch, hint: "Applicants and scoring", section: "Grow" },
+  { key: "admin-scheduling", label: "Scheduling", href: "/portal/admin/scheduling", icon: CalendarDays, hint: "Interviews and calls", section: "Grow" },
+  { key: "admin-outreach", label: "Outreach", href: "/portal/admin/outreach", icon: Send, hint: "Replies and companies", section: "Grow" },
+  { key: "admin-finance", label: "Finance", href: "/portal/admin/finance", icon: Wallet, hint: "Ledger, owed, reports", section: "Money" },
+  { key: "admin-setup", label: "Setup", href: "/portal/admin/quarters", icon: SlidersHorizontal, hint: "Quarters, rubrics, settings", section: "Set up" },
 ];
 
 /** Admin pages -- each belongs to one place. Order within a place is the order of its view switch. */

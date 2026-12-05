@@ -3,6 +3,7 @@ import { getCurrentProfile } from "@/lib/data/profile";
 import { computeTutorial, parseTutorialState } from "@/lib/tutorial";
 import { AppShell } from "@/components/layout/app-shell";
 import { isExec, ELEVATED_ROLES } from "@/lib/auth/roles";
+import { getRailAttention } from "@/lib/data/rail-attention";
 
 export default async function AppLayout({
   children,
@@ -27,11 +28,15 @@ export default async function AppLayout({
     now: new Date(),
   }).showWelcome;
 
+  // Not awaited: the rail fills in its dots when they arrive, and a failure just means no dots.
+  const railAttention = exec ? getRailAttention(profile.id).catch(() => ({})) : null;
+
   return (
     <AppShell
       name={profile.name}
       role={profile.role}
       isExec={exec}
+      railAttention={railAttention}
       showWelcome={showWelcome}
       showAttendanceNotice={ELEVATED_ROLES.includes(profile.role) && profile.attendance_notice_seen_at === null}
     >

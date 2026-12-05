@@ -10,6 +10,7 @@ import type { AttendanceRateResult } from "@/lib/attendance";
 import { isExec } from "@/lib/auth/roles";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
+import { PageHeader } from "@/components/page-header";
 import { DirectoryView } from "./directory-view";
 import { AlumniView } from "./alumni-view";
 
@@ -31,12 +32,7 @@ export default async function DirectoryPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-4xl leading-tight">Directory</h1>
-        <p className="text-sm text-muted-foreground">
-          Every member and their current team{activeQuarter ? ` · ${activeQuarter.name}` : ""}.
-        </p>
-      </div>
+      <PageHeader title="Directory" description={`Every member and their current team${activeQuarter ? ` · ${activeQuarter.name}` : ""}.`} />
 
       <UrlTabs values={["roster", "alumni"]} fallback="roster">
         <TabsList>
@@ -44,7 +40,7 @@ export default async function DirectoryPage() {
           <TabsTrigger value="alumni">Alumni ({alumni.length})</TabsTrigger>
         </TabsList>
         <TabsContent value="roster">
-          <DirectoryView rows={rows} rates={rates} attendanceThreshold={attendanceThreshold} photos={photos} />
+          <DirectoryView rows={rows} meId={profile.id} rates={rates} attendanceThreshold={attendanceThreshold} photos={photos} />
         </TabsContent>
         <TabsContent value="alumni">
           <AlumniView alumni={alumni} />

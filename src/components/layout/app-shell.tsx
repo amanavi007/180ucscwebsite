@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -28,13 +28,22 @@ import { WelcomeDialog } from "@/components/tutorial/welcome-dialog";
 import { logout } from "@/actions/auth";
 import { roleLabel } from "@/lib/auth/roles";
 import type { UserRole } from "@/lib/supabase/database.types";
+import type { RailAttention } from "@/lib/rail-attention";
 
 function SidebarBody({
   collapsed,
   isExec,
+  attention,
+  pinned,
+  onTogglePinned,
+  onNavigate,
 }: {
   collapsed: boolean;
   isExec: boolean;
+  attention: Promise<RailAttention> | null;
+  pinned?: boolean;
+  onTogglePinned?: () => void;
+  onNavigate?: () => void;
 }) {
   return (
     <>
@@ -59,7 +68,7 @@ function SidebarBody({
           <NavPendingWatcher />
         </Link>
       </div>
-      <SidebarNav isExec={isExec} collapsed={collapsed} />
+      <SidebarNav isExec={isExec} collapsed={collapsed} attention={attention} pinned={pinned} onTogglePinned={onTogglePinned} onNavigate={onNavigate} />
     </>
   );
 }
@@ -80,6 +89,7 @@ export function AppShell({
   isExec,
   showWelcome,
   showAttendanceNotice,
+  railAttention,
   children,
 }: {
   name: string;
@@ -87,8 +97,11 @@ export function AppShell({
   isExec: boolean;
   showWelcome: boolean;
   showAttendanceNotice: boolean;
+  /** Exec only: what is waiting in each admin place, as a promise so the page never waits for it. */
+  railAttention: Promise<RailAttention> | null;
   children: React.ReactNode;
 }) {
+  const togglePinnedRef = useRef<() => void>(() => {});
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -100,12 +113,45 @@ export function AppShell({
   // state anymore. Hovering it reveals a floating full-width preview over
   // the page content; moving away snaps it back.
   const [expanded, setExpanded] = useState(false);
+  // "Keep open" pins the rail at full width and moves the page over. Remembered on this device.
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved choice once after mount
+      setPinned(window.localStorage.getItem("portal-rail-pinned") === "1");
+    } catch {
+      // Storage blocked: the rail simply starts slim.
+    }
+  }, []);
+  useEffect(() => {
+    togglePinnedRef.current = togglePinned;
+  });
+  function togglePinned() {
+    setPinned((p) => {
+      const next = !p;
+      try {
+        window.localStorage.setItem("portal-rail-pinned", next ? "1" : "0");
+      } catch {
+        // Not remembered; still works for this visit.
+      }
+      return next;
+    });
+    setExpanded(false);
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCommandOpen((o) => !o);
+      }
+      if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const t = e.target as HTMLElement | null;
+        const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+        if (!typing) {
+          e.preventDefault();
+          togglePinnedRef.current();
+        }
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
@@ -137,31 +183,37 @@ export function AppShell({
 
   return (
     <div className="flex h-svh">
+      {/* One rail. At rest it is 72px and the page keeps its width. Pointing at it or tabbing into it opens it over the
+          page (nothing shifts); "Keep open" pins it open and the page moves over. It closes again when the pointer
+          leaves, focus leaves, you pick a page, or you press Esc. */}
       <aside
+        aria-label="Navigation"
         onMouseEnter={() => setExpanded(true)}
         onMouseLeave={() => setExpanded(false)}
-        className="relative z-20 hidden min-h-0 w-[72px] shrink-0 md:block"
+        onFocus={() => setExpanded(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setExpanded(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setExpanded(false);
+        }}
+        className={cn("relative z-20 hidden min-h-0 shrink-0 transition-[width] duration-200 ease-out md:block", pinned ? "w-[248px]" : "w-[72px]")}
       >
-        {/* Resting strip -- always occupies the real layout width, so
-            nothing else on the page ever shifts. */}
-        <div className="glass-sidebar absolute inset-0 flex min-h-0 flex-col overflow-hidden">
-          <SidebarBody collapsed isExec={isExec} />
-        </div>
-
-        {/* Hover preview -- floats over the page content at full width
-            without reflowing it. Always mounted (never conditionally
-            rendered) so both the open and close transitions animate on the
-            same element instead of popping in/out abruptly. */}
         <div
-          inert={!expanded}
           className={cn(
-            "glass-sidebar glass-sidebar-floating absolute top-0 left-0 z-30 flex h-full w-60 flex-col overflow-hidden rounded-r-3xl shadow-2xl transition-[opacity,transform] duration-200 ease-out",
-            expanded
-              ? "translate-x-0 opacity-100"
-              : "pointer-events-none -translate-x-2 opacity-0",
+            "glass-sidebar absolute inset-y-0 left-0 flex min-h-0 flex-col overflow-hidden transition-[width,box-shadow] duration-200 ease-out",
+            pinned || expanded ? "w-[248px]" : "w-[72px]",
+            expanded && !pinned && "z-30 rounded-r-3xl shadow-2xl",
           )}
         >
-          <SidebarBody collapsed={false} isExec={isExec} />
+          <SidebarBody
+            collapsed={!(pinned || expanded)}
+            isExec={isExec}
+            attention={railAttention}
+            pinned={pinned}
+            onTogglePinned={togglePinned}
+            onNavigate={() => setExpanded(false)}
+          />
         </div>
       </aside>
 
@@ -292,7 +344,7 @@ export function AppShell({
               className="h-14 w-auto"
             />
           </SheetTitle>
-          <SidebarNav isExec={isExec} onNavigate={() => setMobileOpen(false)} />
+          <SidebarNav isExec={isExec} onNavigate={() => setMobileOpen(false)} attention={railAttention} />
         </SheetContent>
       </Sheet>
 
