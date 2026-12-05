@@ -57,7 +57,7 @@ Research (vendor data, directional only): shorter tours finish more (3 steps ~72
 | Sign in | Always done on arrival (they are signed in and past the password reset) | none |
 | Join Slack | Member clicks "I joined" (no way to detect it; self-reported) | Join (opens the invite link) |
 | Set up your profile | A team profile is submitted (not approved) | Start (opens My profile + tour) |
-| Check in at a meeting | An attendance record exists for them | chip with next meeting time |
+| Learn how meetings work | They finish the Calendar and check-in tour (attendance has no member signal: "present" is the default and the team's PM logs exceptions, so there is nothing to tick from) | Start (opens Calendar + tour); chip shows the next meeting time |
 
 Rules: the next undone step gets the page's one lime button; others are quiet. A progress count ("1 of 4 done") plus a bar in forest. When done, it shows a one-line "You're set up" and disappears after a day. It can be hidden and reopened from Help.
 
@@ -66,7 +66,7 @@ Rules: the next undone step gets the page's one lime button; others are quiet. A
 - Membership exists: the card becomes "You're on {project}. Your PM is {name}." with one button, "Meet your project", opening the 3-stop project tour (team, PM, tasks). Visible until they open it.
 - No nudge is sent; the card appears on their next visit to Home.
 
-**4. Page tours.** 2 to 3 stops, spotlight on real elements on the live page. Close controls: "Pause" (keeps the place, resumes from the checklist or Help), Escape, and Next. **Clicking outside does not end a tour.** Tours in v1: My profile (photo, major and LinkedIn, save to submit), Project (no-team and team versions), Calendar and check-in, Projects board. Each stop's copy lives next to the page it describes, replacing `tourDescription` on `NAV_LINKS`.
+**4. Page tours.** 2 to 3 stops, spotlight on real elements on the live page. Close controls: "Pause" (keeps the place, resumes from the checklist or Help), Escape, and Next. **Clicking outside does not end a tour.** Tours in v1: My profile (photo, major and LinkedIn, save to submit), Project (team version), Calendar and check-in, Projects board (works with no team). Each stop's copy lives next to the page it describes, replacing `tourDescription` on `NAV_LINKS`.
 
 **5. Help menu** at the bottom of the sidebar (replaces "Replay tour"): Tour this page, Reopen "Get set up", and a line pointing to an exec / Slack for a human.
 
@@ -76,7 +76,7 @@ Rules: the next undone step gets the page's one lime button; others are quiet. A
 
 - Existing: `profiles.onboarding_completed_at` (old tour). Reuse it as "has seen or finished the new welcome". A migration must treat everyone with it set as already welcomed, so no existing member sees the welcome or checklist (they get Help only).
 - New per-user state is small: Slack "I joined" timestamp, "checklist hidden/finished" timestamp, "project tour seen" timestamp, and per-page tour seen flags. Put these in one place (a small column set or a jsonb) rather than a new table unless the builder finds a reason.
-- Derived, not stored: profile submitted (team profile row), checked in (attendance row), has team (membership row for the active quarter).
+- Derived, not stored: profile submitted (team profile row), has team (membership row for the active quarter). The meetings step ticks from the Calendar tour-seen flag.
 - All writes go through server actions that check the signed-in user, like `completeOnboarding` today.
 
 ## Left to the builder
@@ -85,6 +85,7 @@ Tour engine (extend the current spotlight component with a target selector per s
 
 ## My calls (please check)
 
+- Step 4 is "Learn how meetings work" (tour-based), not an attendance record, because attendance has no member-side signal. Corrected after reading the code, post-approval.
 - Slack is self-reported; there is no signal to tick it from.
 - Profile counts as done on submit, not on approval.
 - Checklist disappears a day after completion; Help can reopen it.
