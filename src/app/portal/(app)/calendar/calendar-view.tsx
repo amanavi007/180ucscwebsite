@@ -367,7 +367,7 @@ export function CalendarView({
       )}
 
       {mode === "month" && (
-      <div className="flex flex-col overflow-hidden rounded-lg border xl:min-h-0 xl:flex-1">
+      <div data-tour="meetings" className="flex flex-col overflow-hidden rounded-lg border xl:min-h-0 xl:flex-1">
         <div className="grid grid-cols-7 border-b bg-muted/40">
           {WEEKDAYS.map((w) => (
             <div key={w} className="px-2 py-1.5 text-center text-xs font-medium text-muted-foreground">
@@ -512,7 +512,7 @@ export function CalendarView({
       </AlertDialog>
     </div>
 
-    <aside aria-label="Up next and filters" className="space-y-5 xl:min-h-0 xl:overflow-y-auto">
+    <aside data-tour="checkin" aria-label="Up next and filters" className="space-y-5 xl:min-h-0 xl:overflow-y-auto">
       <section className="rounded-[22px] border bg-card p-5">
         <h2 className="text-lg">Up next</h2>
         {upNext.length === 0 ? (

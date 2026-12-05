@@ -75,8 +75,8 @@ export const TOURS: Record<TourKey, TourDef> = {
       },
       {
         target: "checkin",
-        title: "Checking in",
-        body: "Your PM logs attendance for the team. Use the Check in button on Home to see yours.",
+        title: "Up next, and checking in",
+        body: "Your next meetings are listed here. Your PM logs attendance; the Check in button on Home shows yours.",
       },
     ],
   },

@@ -58,24 +58,30 @@ export default async function ProjectDetailPage({
 
   return (
     <div className="space-y-8">
-      <ProjectHeader
-        project={project}
-        computedHealth={computedHealth}
-        canEdit={canEdit}
-        canDelete={isExec(profile.role)}
-        members={allProfiles}
-      />
+      <div data-tour="pm">
+        <ProjectHeader
+          project={project}
+          computedHealth={computedHealth}
+          canEdit={canEdit}
+          canDelete={isExec(profile.role)}
+          members={allProfiles}
+        />
+      </div>
 
-      <TeamRoster projectId={id} members={members} allProfiles={allProfiles} canEdit={canEdit} />
+      <div data-tour="team">
+        <TeamRoster projectId={id} members={members} allProfiles={allProfiles} canEdit={canEdit} />
+      </div>
 
-      <TaskList
-        projectId={id}
-        tasks={visibleTasks}
-        canManage={canEdit}
-        isExec={isExec(profile.role)}
-        currentUserId={profile.id}
-        rosterProfiles={members.map((m) => m.profile).filter((p): p is NonNullable<typeof p> => !!p)}
-      />
+      <div data-tour="tasks">
+        <TaskList
+          projectId={id}
+          tasks={visibleTasks}
+          canManage={canEdit}
+          isExec={isExec(profile.role)}
+          currentUserId={profile.id}
+          rosterProfiles={members.map((m) => m.profile).filter((p): p is NonNullable<typeof p> => !!p)}
+        />
+      </div>
     </div>
   );
 }

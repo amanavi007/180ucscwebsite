@@ -59,7 +59,7 @@ export function TeamProfileForm({
   return (
     <form onSubmit={submit} noValidate className="@container">
       <div className="grid gap-6 @2xl:grid-cols-[16rem_1fr] @2xl:gap-10">
-        <Field>
+        <Field data-tour="photo">
           <FieldLabel>Photo</FieldLabel>
           <PhotoField
             ownerId={targetId}
@@ -74,7 +74,7 @@ export function TeamProfileForm({
             }}
           />
         </Field>
-        <FieldGroup>
+        <FieldGroup data-tour="details">
           <Field>
             <FieldLabel htmlFor="tp-major">Major</FieldLabel>
             <Input id="tp-major" value={values.major} maxLength={80} placeholder="Business Economics" onChange={(e) => setValues((v) => ({ ...v, major: e.target.value }))} />
@@ -92,7 +92,7 @@ export function TeamProfileForm({
           </Field>
         </FieldGroup>
       </div>
-      <div className="mt-4 flex justify-end">
+      <div className="mt-4 flex justify-end" data-tour="save">
         <Button type="submit" disabled={isPending}>
           {isPending ? "Saving..." : mode === "member" ? "Submit for review" : "Save"}
         </Button>

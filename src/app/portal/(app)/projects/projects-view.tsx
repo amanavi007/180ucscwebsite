@@ -121,7 +121,7 @@ export function ProjectsView({
           <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="table">Table</TabsTrigger>
         </TabsList>
-        <TabsContent value="board">
+        <TabsContent value="board" data-tour="board">
           <ProjectBoard key={shown.map((p) => p.id).join(",")} projects={shown} currentUserId={currentUserId} myProjectIds={myProjectIds} isExec={isExec} />
         </TabsContent>
         <TabsContent value="table">

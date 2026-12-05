@@ -67,6 +67,7 @@ function ProjectCard({
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      data-tour={mine ? "mine" : undefined}
       className={cn(
         "gap-3 rounded-[18px] py-3.5",
         mine && "border-[1.5px] border-(--primary-border) shadow-[0_3px_0_var(--primary-edge)]",
