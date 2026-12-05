@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Search,
   FolderKanban,
@@ -9,6 +9,8 @@ import {
   BookOpen,
   User,
   Zap,
+  HelpCircle,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { globalSearch, type SearchResult } from "@/actions/search";
@@ -17,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { NAV_LINKS, ADMIN_NAV_LINKS, type NavLink } from "@/components/layout/nav-links";
 import { commonActions, matchActions, type PortalAction } from "@/lib/portal-find";
+import { tourForPath, tourHref } from "@/lib/tours";
 
 const TYPE_ICON: Record<SearchResult["type"], LucideIcon> = {
   project: FolderKanban,
@@ -38,6 +41,8 @@ interface PaletteItem {
   title: string;
   subtitle: string | null;
   href: string;
+  /** Not a page: hand this text to the assistant instead. */
+  ask?: string;
 }
 
 interface Section {
@@ -105,6 +110,7 @@ export function CommandPalette({
   const [activeIndex, setActiveIndex] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
 
   const canSearch = query.trim().length >= 2;
 
@@ -180,6 +186,23 @@ export function CommandPalette({
       }
     }
   }
+  // Help: a tour of this page when there is one, and a way to hand any question to the assistant.
+  const q = query.trim();
+  const tour = tourForPath(pathname);
+  const helpItems: PaletteItem[] = [];
+  if (tour && (!q || /\b(tour|help|guide|walk|how|show)/i.test(q))) {
+    helpItems.push({
+      key: "help-tour",
+      icon: HelpCircle,
+      title: "Take a tour of this page",
+      subtitle: "Help",
+      href: tour === "project" ? `${pathname}?tour=project` : tourHref(tour),
+    });
+  }
+  if (q.length >= 3) {
+    helpItems.push({ key: "help-ask", icon: Sparkles, title: `Ask the assistant: "${q}"`, subtitle: "Help", href: "", ask: q });
+  }
+  if (helpItems.length > 0) sections.push({ heading: "Help", items: helpItems });
   const flatItems = sections.flatMap((s) => s.items);
   const clampedIndex = Math.min(activeIndex, Math.max(flatItems.length - 1, 0));
 
@@ -194,6 +217,10 @@ export function CommandPalette({
 
   function go(item: PaletteItem) {
     handleOpenChange(false);
+    if (item.ask) {
+      window.dispatchEvent(new CustomEvent("ask-assistant", { detail: { text: item.ask } }));
+      return;
+    }
     router.push(item.href);
   }
 

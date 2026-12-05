@@ -116,6 +116,22 @@ export function ChatPanel({
     setInput("");
   }
 
+  // ⌘K can hand this panel a question. Only the panel the person can actually see answers (the other one may be hidden).
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+  useEffect(() => {
+    function onSubmit(e: Event) {
+      const text = (e as CustomEvent<{ text: string }>).detail?.text;
+      const box = inputRef.current;
+      const hidden = !box || box.closest("[inert]") !== null;
+      if (text && !hidden) submitRef.current(text);
+    }
+    window.addEventListener("assistant-submit", onSubmit);
+    return () => window.removeEventListener("assistant-submit", onSubmit);
+  }, []);
+
   /** A dropped, pasted or picked receipt: shrink and upload it, then hold it next to the text box until Send (you approve the card after). */
   async function attachReceipts(files: File[]) {
     const picked = files.filter(isReceiptFile).slice(0, Math.max(0, 5 - pending.length));

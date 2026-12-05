@@ -12,9 +12,7 @@ import { FINANCE_CATEGORIES, POOL_LABELS, type LedgerEntry, type Pool, type Pool
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/page-header";
-import { UrlTabs } from "@/components/url-tabs";
 import { SimpleSelect } from "../simple-select";
 import { ReconcileDialog, SetupPoolDialog } from "./reconcile-dialog";
 import { CloseTab } from "./close-tab";
@@ -52,29 +50,40 @@ export function ReportsView({
   checklist: ChecklistItem[] | null;
   closes: QuarterClose[];
 }) {
+  const sections = [
+    { id: "check", title: "Monthly check", blurb: "Compare the tracker with the real balance and sign it off." },
+    { id: "report", title: "Report", blurb: "One month in and out, ready to export." },
+    { id: "budgets", title: "Budgets", blurb: "Plan this quarter's spending by category." },
+    { id: "close", title: "Close quarter", blurb: "A checklist the database verifies, then a lock on the quarter." },
+  ];
+  const body: Record<string, React.ReactNode> = {
+    check: <CheckTab pools={pools} reconciliations={reconciliations} names={names} meId={meId} today={today} />,
+    report: <ReportTab pools={pools} entries={entries} names={names} today={today} />,
+    budgets: <BudgetsTab entries={entries} quarter={quarter} budgets={budgets} />,
+    close: <CloseTab quarter={quarter} checklist={checklist} closes={closes} names={names} />,
+  };
   return (
-    <div className="space-y-6">
-      <PageHeader title="Reports" description="Check the tracker against the real balance, see a month, plan the quarter's budget, and close the quarter." />
-      <UrlTabs values={["check", "report", "budgets", "close"]} fallback="check">
-        <TabsList>
-          <TabsTrigger value="check">Monthly check</TabsTrigger>
-          <TabsTrigger value="report">Report</TabsTrigger>
-          <TabsTrigger value="budgets">Budgets</TabsTrigger>
-          <TabsTrigger value="close">Close quarter</TabsTrigger>
-        </TabsList>
-        <TabsContent value="check" className="pt-4">
-          <CheckTab pools={pools} reconciliations={reconciliations} names={names} meId={meId} today={today} />
-        </TabsContent>
-        <TabsContent value="report" className="pt-4">
-          <ReportTab pools={pools} entries={entries} names={names} today={today} />
-        </TabsContent>
-        <TabsContent value="budgets" className="pt-4">
-          <BudgetsTab entries={entries} quarter={quarter} budgets={budgets} />
-        </TabsContent>
-        <TabsContent value="close" className="pt-4">
-          <CloseTab quarter={quarter} checklist={checklist} closes={closes} names={names} />
-        </TabsContent>
-      </UrlTabs>
+    <div className="space-y-10">
+      <PageHeader title="Reports" description="Check the tracker against the real balance, see a month, plan the quarter's budget, and close the quarter.">
+        <nav aria-label="On this page" className="mt-4 flex flex-wrap gap-2">
+          {sections.map((x) => (
+            <a key={x.id} href={`#${x.id}`} className="rounded-full border border-input bg-card px-3.5 py-1.5 text-sm font-semibold hover:bg-muted">
+              {x.title}
+            </a>
+          ))}
+        </nav>
+      </PageHeader>
+      {sections.map((x) => (
+        <section key={x.id} id={x.id} aria-labelledby={`${x.id}-h`} className="scroll-mt-6 space-y-4">
+          <div>
+            <h2 id={`${x.id}-h`} className="text-2xl">
+              {x.title}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">{x.blurb}</p>
+          </div>
+          {body[x.id]}
+        </section>
+      ))}
     </div>
   );
 }

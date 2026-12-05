@@ -135,3 +135,8 @@ export function findInPortal(query: string, isExec: boolean, limit = 6): PortalH
     .map(({ l, admin }) => ({ kind: "page" as const, label: l.label, where: pageWhere(l.href, admin), href: l.href }));
   return [...actions, ...pages].slice(0, limit);
 }
+
+/** An action by its exact label, or undefined. Lets a page show a fixed handful of actions without repeating their addresses. */
+export function actionByLabel(label: string): PortalAction | undefined {
+  return PORTAL_ACTIONS.find((a) => a.label === label);
+}

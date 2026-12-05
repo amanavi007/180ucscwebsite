@@ -123,6 +123,18 @@ export function AppShell({
     };
   }, []);
 
+  // ⌘K's "Ask the assistant": open the side panel (Home already is the assistant), then hand it the question.
+  useEffect(() => {
+    function onAsk(e: Event) {
+      const text = (e as CustomEvent<{ text: string }>).detail?.text;
+      if (!text) return;
+      if (!onHome) setAssistantOpen(true);
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent("assistant-submit", { detail: { text } })), onHome ? 0 : 350);
+    }
+    window.addEventListener("ask-assistant", onAsk);
+    return () => window.removeEventListener("ask-assistant", onAsk);
+  }, [onHome]);
+
   return (
     <div className="flex h-svh">
       <aside

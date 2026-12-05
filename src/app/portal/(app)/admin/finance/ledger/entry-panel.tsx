@@ -1,5 +1,6 @@
 "use client";
 
+import { useEscapeToClose } from "@/lib/use-escape-to-close";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { attachReceipts, getEntryHistory, getReceiptUrls, setEntryProject, updateEntry, voidEntry } from "@/actions/finance";
@@ -145,6 +146,7 @@ export function EntryPanel({
   lockedQuarter: string | null;
   onClose: () => void;
 }) {
+  useEscapeToClose(onClose);
   const [confirm, dialog] = useConfirm();
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState("");

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEscapeToClose } from "@/lib/use-escape-to-close";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -45,6 +46,7 @@ export function MemberInspector({
   defaultPassword: string;
   onClose: () => void;
 }) {
+  useEscapeToClose(onClose);
   const [isPending, startTransition] = useTransition();
   const [role, setRole] = useState<UserRole>(member.role);
   const [email, setEmail] = useState(member.email);

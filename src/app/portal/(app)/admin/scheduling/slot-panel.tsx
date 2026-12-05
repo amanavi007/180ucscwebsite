@@ -1,5 +1,6 @@
 "use client";
 
+import { useEscapeToClose } from "@/lib/use-escape-to-close";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -34,6 +35,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 /** Everything you can do to one slot, in the panel beside the agenda. Keyed by slot so it resets when you pick another. */
 export function SlotPanel({ item, data, onClose }: { item: AgendaItem; data: SchedulingData; onClose: () => void }) {
+  useEscapeToClose(onClose);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [confirm, confirmDialog] = useConfirm();

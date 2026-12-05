@@ -7,6 +7,7 @@ import { getAllProfiles } from "@/lib/data/members";
 import { isExec } from "@/lib/auth/roles";
 import { isProjectLead } from "@/lib/auth/project-access";
 import { computeProjectHealth } from "@/lib/project-health";
+import { BackLink } from "@/components/back-link";
 import { ProjectHeader } from "./project-header";
 import { TeamRoster } from "./team-roster";
 import { TaskList } from "./task-list";
@@ -58,6 +59,7 @@ export default async function ProjectDetailPage({
 
   return (
     <div className="space-y-8">
+      <BackLink href="/portal/projects">All projects</BackLink>
       <div data-tour="pm">
         <ProjectHeader
           project={project}
