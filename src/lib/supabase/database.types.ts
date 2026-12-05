@@ -79,6 +79,7 @@ export interface Database {
           must_reset_password: boolean;
           onboarding_completed_at: string | null;
           attendance_notice_seen_at: string | null;
+          tutorial_state: Json;
           archived_at: string | null;
           departure_reason: "graduated" | "left" | null;
           current_title: string | null;
@@ -94,6 +95,7 @@ export interface Database {
           must_reset_password?: boolean;
           onboarding_completed_at?: string | null;
           attendance_notice_seen_at?: string | null;
+          tutorial_state?: Json;
           archived_at?: string | null;
           departure_reason?: "graduated" | "left" | null;
           current_title?: string | null;
