@@ -33,6 +33,7 @@ export function TasksView({
   currentUserId,
   isExec,
   canViewAll,
+  noTeam = false,
 }: {
   tasks: TaskWithProject[];
   projects: ProjectWithRelations[];
@@ -41,6 +42,8 @@ export function TasksView({
   currentUserId: string;
   isExec: boolean;
   canViewAll: boolean;
+  /** The viewer is not on any project this quarter, so an empty list means "not assigned yet", not "no matches". */
+  noTeam?: boolean;
 }) {
   const router = useRouter();
 
@@ -156,7 +159,7 @@ export function TasksView({
 
       {groupList.length === 0 ? (
         <p className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
-          No tasks match these filters.
+          {noTeam ? "Your PM adds tasks once you're on a team." : "No tasks match these filters."}
         </p>
       ) : (
         <div className="space-y-4">

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { getVisibleTasks } from "@/lib/data/tasks";
-import { getProjects } from "@/lib/data/projects";
+import { getMyProjects, getProjects } from "@/lib/data/projects";
 import { getQuarters, getActiveQuarter } from "@/lib/data/quarters";
 import { isExec, isElevatedOrAbove } from "@/lib/auth/roles";
 import { QuarterSelect } from "@/components/quarter-select";
@@ -48,6 +48,12 @@ export default async function TasksPage({
     selectedQuarterId ? getProjects(selectedQuarterId) : Promise.resolve([]),
   ]);
 
+  // Only worth a query when the list is empty: that is the one case where "no team yet" changes what we say.
+  const noTeam =
+    mine && tasks.length === 0 && !!selectedQuarterId
+      ? (await getMyProjects(profile.id, selectedQuarterId).catch(() => [{}])).length === 0
+      : false;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -78,6 +84,7 @@ export default async function TasksPage({
         currentUserId={profile.id}
         isExec={isExec(profile.role)}
         canViewAll={canViewAll}
+        noTeam={noTeam}
       />
     </div>
   );

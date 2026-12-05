@@ -110,7 +110,7 @@ export async function HomeSidebar({ userId, quarterId, isExec }: { userId: strin
           Your projects
         </h2>
         {projects.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">You aren&apos;t on a project this quarter yet.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Your team is on its way.</p>
         ) : (
           <ul className="mt-3 space-y-2.5">
             {projects.map((p) => {
