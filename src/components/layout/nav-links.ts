@@ -51,8 +51,6 @@ export interface NavLink {
   rail?: boolean;
   /** Short name for this page when it is shown as a view inside its place (the pill switch). Defaults to `label`. */
   viewLabel?: string;
-  /** One-sentence explanation shown for this page in the first-time sidebar tour. */
-  tourDescription?: string;
 }
 
 export const NAV_LINKS: NavLink[] = [
@@ -61,14 +59,12 @@ export const NAV_LINKS: NavLink[] = [
     label: "Home",
     icon: House,
     keywords: "assistant ai chat ask help home",
-    tourDescription: "Ask anything about your projects, tasks and events, or have the assistant draft changes for you to approve.",
   },
   {
     href: "/portal/projects",
     label: "Projects",
     icon: Kanban,
     group: "work",
-    tourDescription: "Every client project this quarter, tracked by status and health.",
   },
   {
     href: "/portal/tasks",
@@ -76,7 +72,6 @@ export const NAV_LINKS: NavLink[] = [
     icon: ListTodo,
     group: "work",
     rail: false,
-    tourDescription: "All your tasks across every project, in one list.",
   },
   {
     href: "/portal/calendar",
@@ -84,14 +79,12 @@ export const NAV_LINKS: NavLink[] = [
     icon: CalendarDays,
     keywords: "meeting days deadlines events schedule",
     group: "work",
-    tourDescription: "Meeting days, project deadlines, and chapter events in one place.",
   },
   {
     href: "/portal/directory",
     label: "Directory",
     icon: Users,
     group: "people",
-    tourDescription: "Everyone in the chapter, searchable by name or role.",
   },
   {
     href: "/portal/attendance",
@@ -99,14 +92,12 @@ export const NAV_LINKS: NavLink[] = [
     icon: ClipboardCheck,
     group: "people",
     rail: false,
-    tourDescription: "Check in for meetings and see your attendance rate.",
   },
   {
     href: "/portal/resources",
     label: "Resources",
     icon: BookOpen,
     group: "reference",
-    tourDescription: "The chapter wiki: training docs, templates, and guides.",
   },
   {
     href: "/portal/quick-links",
@@ -115,7 +106,6 @@ export const NAV_LINKS: NavLink[] = [
     keywords: "drive docs slack outside resources",
     group: "reference",
     rail: false,
-    tourDescription: "Fast access to shared docs, Drive folders, and other outside resources.",
   },
   {
     href: "/portal/prelim-review",
@@ -124,14 +114,12 @@ export const NAV_LINKS: NavLink[] = [
     keywords: "ai reviewer check research doc slides formatting sources feedback",
     group: "reference",
     rail: false,
-    tourDescription: "Get your prelim research doc or slides checked against the chapter's rules before the prelim check.",
   },
   {
     href: "/portal/admin",
     label: "Admin",
     icon: ShieldCheck,
     execOnly: true,
-    tourDescription: "Manage members, quarters, meeting days, and team assignments.",
   },
 ];
 

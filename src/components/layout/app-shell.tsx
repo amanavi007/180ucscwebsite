@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -23,8 +23,8 @@ import { SidebarNav } from "./sidebar-nav";
 import { NotificationBell } from "./notification-bell";
 import { CommandPalette } from "./command-palette";
 import { AttendanceMovedDialog } from "./attendance-moved-dialog";
-import { OnboardingTour, type TourStep } from "./onboarding-tour";
-import { NAV_LINKS } from "./nav-links";
+import { TourHost } from "@/components/tutorial/tour-host";
+import { WelcomeDialog } from "@/components/tutorial/welcome-dialog";
 import { logout } from "@/actions/auth";
 import { roleLabel } from "@/lib/auth/roles";
 import type { UserRole } from "@/lib/supabase/database.types";
@@ -32,11 +32,9 @@ import type { UserRole } from "@/lib/supabase/database.types";
 function SidebarBody({
   collapsed,
   isExec,
-  onReplayTour,
 }: {
   collapsed: boolean;
   isExec: boolean;
-  onReplayTour: () => void;
 }) {
   return (
     <>
@@ -61,7 +59,7 @@ function SidebarBody({
           <NavPendingWatcher />
         </Link>
       </div>
-      <SidebarNav isExec={isExec} collapsed={collapsed} onReplayTour={onReplayTour} />
+      <SidebarNav isExec={isExec} collapsed={collapsed} />
     </>
   );
 }
@@ -80,14 +78,14 @@ export function AppShell({
   name,
   role,
   isExec,
-  showOnboarding,
+  showWelcome,
   showAttendanceNotice,
   children,
 }: {
   name: string;
   role: UserRole;
   isExec: boolean;
-  showOnboarding: boolean;
+  showWelcome: boolean;
   showAttendanceNotice: boolean;
   children: React.ReactNode;
 }) {
@@ -102,21 +100,6 @@ export function AppShell({
   // state anymore. Hovering it reveals a floating full-width preview over
   // the page content; moving away snaps it back.
   const [expanded, setExpanded] = useState(false);
-  const [tourRun, setTourRun] = useState(showOnboarding);
-
-  function startTour() {
-    setExpanded(true);
-    setTourRun(true);
-  }
-
-  function finishTour() {
-    setTourRun(false);
-    setExpanded(false);
-  }
-
-  const tourSteps: TourStep[] = NAV_LINKS.filter((l) => l.rail !== false && (!l.execOnly || isExec) && l.tourDescription).map(
-    (l) => ({ href: l.href, label: l.label, description: l.tourDescription! }),
-  );
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -150,7 +133,7 @@ export function AppShell({
         {/* Resting strip -- always occupies the real layout width, so
             nothing else on the page ever shifts. */}
         <div className="glass-sidebar absolute inset-0 flex min-h-0 flex-col overflow-hidden">
-          <SidebarBody collapsed isExec={isExec} onReplayTour={startTour} />
+          <SidebarBody collapsed isExec={isExec} />
         </div>
 
         {/* Hover preview -- floats over the page content at full width
@@ -166,7 +149,7 @@ export function AppShell({
               : "pointer-events-none -translate-x-2 opacity-0",
           )}
         >
-          <SidebarBody collapsed={false} isExec={isExec} onReplayTour={startTour} />
+          <SidebarBody collapsed={false} isExec={isExec} />
         </div>
       </aside>
 
@@ -302,8 +285,11 @@ export function AppShell({
       </Sheet>
 
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} isExec={isExec} />
-      <OnboardingTour steps={tourSteps} run={tourRun} onFinish={finishTour} />
-      <AttendanceMovedDialog show={showAttendanceNotice && !tourRun} />
+      <WelcomeDialog show={showWelcome} firstName={name.split(" ")[0]} />
+      <Suspense fallback={null}>
+        <TourHost />
+      </Suspense>
+      <AttendanceMovedDialog show={showAttendanceNotice && !showWelcome} />
     </div>
   );
 }

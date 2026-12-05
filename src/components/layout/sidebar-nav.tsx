@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, HelpCircle, ShieldCheck, type LucideIcon } from "lucide-react";
+import { HelpMenu } from "@/components/tutorial/help-menu";
+import { ArrowLeft, ShieldCheck, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ADMIN_NAV_LINKS, ADMIN_PLACES, NAV_LINKS } from "./nav-links";
 import { getAdminLocation } from "@/lib/admin-nav";
@@ -21,12 +22,10 @@ export function SidebarNav({
   isExec,
   onNavigate,
   collapsed = false,
-  onReplayTour,
 }: {
   isExec: boolean;
   onNavigate?: () => void;
   collapsed?: boolean;
-  onReplayTour?: () => void;
 }) {
   const pathname = usePathname();
   const inAdmin = isExec && pathname.startsWith("/portal/admin");
@@ -110,36 +109,9 @@ export function SidebarNav({
         </nav>
         <div className={cn("mt-auto flex flex-col gap-2 px-2 pb-3", collapsed && "items-center")}>
           {footer && renderItem(footer)}
-          {onReplayTour && (
-            <div className={cn("flex", collapsed ? "justify-center" : "items-center justify-end")}>
-              {collapsed ? (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <button
-                        type="button"
-                        onClick={onReplayTour}
-                        className="flex size-7 items-center justify-center rounded-md text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                        aria-label="Replay tour"
-                      >
-                        <HelpCircle className="size-4" />
-                      </button>
-                    }
-                  />
-                  <TooltipContent side="right">Replay tour</TooltipContent>
-                </Tooltip>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onReplayTour}
-                  className="flex size-7 items-center justify-center rounded-md text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                  aria-label="Replay tour"
-                >
-                  <HelpCircle className="size-4" />
-                </button>
-              )}
-            </div>
-          )}
+          <div className={cn("flex", collapsed ? "justify-center" : "items-center justify-end")}>
+            <HelpMenu onNavigate={onNavigate} />
+          </div>
         </div>
       </div>
     </TooltipProvider>
