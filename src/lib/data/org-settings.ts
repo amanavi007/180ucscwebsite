@@ -67,3 +67,27 @@ export async function getResearchPrompts(): Promise<ResearchPrompt[]> {
     .maybeSingle();
   return parseResearchPrompts(data?.value);
 }
+
+export const WELCOME_LINK_SETTING_KEYS = {
+  interestFormUrl: "welcome_interest_form_url",
+  driveUrl: "welcome_drive_url",
+} as const;
+
+export interface WelcomeLinks {
+  interestFormUrl: string;
+  driveUrl: string;
+}
+
+/** The links in the consultant welcome email that execs can change. Empty means the email uses its default. */
+export async function getWelcomeLinks(): Promise<WelcomeLinks> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("org_settings")
+    .select("key, value")
+    .in("key", Object.values(WELCOME_LINK_SETTING_KEYS)); // in-ok: two fixed keys
+  const byKey = new Map((data ?? []).map((r) => [r.key, r.value ?? ""]));
+  return {
+    interestFormUrl: byKey.get(WELCOME_LINK_SETTING_KEYS.interestFormUrl) ?? "",
+    driveUrl: byKey.get(WELCOME_LINK_SETTING_KEYS.driveUrl) ?? "",
+  };
+}

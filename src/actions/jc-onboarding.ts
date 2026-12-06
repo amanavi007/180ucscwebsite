@@ -14,9 +14,9 @@ import { combinedTotal, meetsCutoff } from "@/lib/recruit";
 import { getActiveQuarter } from "@/lib/data/quarters";
 import { bulkCreateMembers } from "@/actions/members";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getDefaultBulkPassword } from "@/lib/data/org-settings";
+import { getDefaultBulkPassword, getWelcomeLinks } from "@/lib/data/org-settings";
 import { sendEmail } from "@/lib/email/send";
-import { buildConsultantWelcomeEmail } from "@/lib/email/consultant-welcome";
+import { buildConsultantWelcomeEmail, quarterAfter } from "@/lib/email/consultant-welcome";
 import type { OnboardingMark } from "@/lib/supabase/database.types";
 
 export interface ActionResult {
@@ -552,10 +552,16 @@ export async function sendJcWelcomeEmails(
   const supabase = await createClient();
   const { data: jcs, error: readError } = await supabase
     .from("onboarding_jcs")
-    .select("id, name, email, chapter_email, promoted_at")
+    .select("id, name, email, chapter_email, promoted_at, quarter_id")
     .in("id", ids) // in-ok: one onboarding cohort of junior consultants
     .is("removed_at", null);
   if (readError) return { error: readError.message };
+  const quarterIds = [...new Set(jcs.map((j) => j.quarter_id))];
+  const [links, { data: quarters }] = await Promise.all([
+    getWelcomeLinks(),
+    supabase.from("quarters").select("id, name").in("id", quarterIds), // in-ok: the cohort's quarter(s)
+  ]);
+  const quarterName = new Map((quarters ?? []).map((q) => [q.id, q.name]));
 
   const failed: { name: string; message: string }[] = [];
   let sent = 0;
@@ -569,6 +575,9 @@ export async function sendJcWelcomeEmails(
       chapterEmail: j.chapter_email,
       password,
       siteUrl,
+      // They start the quarter after the one they trained in.
+      startQuarter: quarterAfter(quarterName.get(j.quarter_id)),
+      ...links,
     });
     try {
       await sendEmail({ to: j.email ?? j.chapter_email, ...content });
@@ -590,11 +599,18 @@ export async function sendWelcomePreview(): Promise<ActionResult> {
   const password = await getDefaultBulkPassword();
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   if (!password || !siteUrl) return { error: "Set a default password and NEXT_PUBLIC_SITE_URL first." };
+  const supabase = await createClient();
+  const [links, { data: active }] = await Promise.all([
+    getWelcomeLinks(),
+    supabase.from("quarters").select("name").eq("is_active", true).maybeSingle(),
+  ]);
   const content = buildConsultantWelcomeEmail({
     firstName: denied.profile.name.split(" ")[0],
     chapterEmail: "first.last@180dc.org",
     password,
     siteUrl,
+    startQuarter: quarterAfter(active?.name),
+    ...links,
   });
   try {
     await sendEmail({ to: denied.profile.email, ...content, subject: `[Preview] ${content.subject}` });

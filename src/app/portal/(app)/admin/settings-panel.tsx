@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { updateAttendanceAlertThreshold, updateDefaultBulkPassword, updateResearchPrompts } from "@/actions/org-settings";
+import { updateAttendanceAlertThreshold, updateDefaultBulkPassword, updateResearchPrompts, updateWelcomeLinks } from "@/actions/org-settings";
+import type { WelcomeLinks } from "@/lib/data/org-settings";
+import { DEFAULT_DRIVE_URL, DEFAULT_INTEREST_FORM_URL } from "@/lib/email/consultant-welcome";
 import { updateOnboardingThresholds } from "@/actions/jc-onboarding";
 import type { OnboardingThresholds } from "@/lib/onboarding-attendance";
 import { Button } from "@/components/ui/button";
@@ -23,12 +25,26 @@ export function SettingsPanel({
   defaultPassword,
   researchPrompts,
   onboardingThresholds,
+  welcomeLinks,
 }: {
   attendanceThreshold: number;
   defaultPassword: string;
   researchPrompts: ResearchPrompt[];
   onboardingThresholds: OnboardingThresholds;
+  welcomeLinks: WelcomeLinks;
 }) {
+  const [formUrl, setFormUrl] = useState(welcomeLinks.interestFormUrl);
+  const [driveUrl, setDriveUrl] = useState(welcomeLinks.driveUrl);
+  const [isPendingLinks, startLinksTransition] = useTransition();
+
+  function onSaveLinks() {
+    startLinksTransition(async () => {
+      const result = await updateWelcomeLinks({ interestFormUrl: formUrl, driveUrl });
+      if (result?.error) toast.error(result.error);
+      else toast.success("Welcome email links updated.");
+    });
+  }
+
   const [thresholdValue, setThresholdValue] = useState(String(Math.round(attendanceThreshold * 100)));
   const [isPendingThreshold, startThresholdTransition] = useTransition();
 
@@ -173,6 +189,31 @@ export function SettingsPanel({
           </Field>
         </CardContent>
       </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Consultant welcome email links</CardTitle>
+          <CardDescription>
+            Where the interest form and shared Drive steps in the welcome email point. Leave one blank to use the
+            standard link.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid max-w-2xl gap-4">
+            <Field>
+              <FieldLabel htmlFor="welcome-form">Continued interest form</FieldLabel>
+              <Input id="welcome-form" type="url" placeholder={DEFAULT_INTEREST_FORM_URL} value={formUrl} onChange={(e) => setFormUrl(e.target.value)} disabled={isPendingLinks} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="welcome-drive">Shared Drive</FieldLabel>
+              <Input id="welcome-drive" type="url" placeholder={DEFAULT_DRIVE_URL} value={driveUrl} onChange={(e) => setDriveUrl(e.target.value)} disabled={isPendingLinks} />
+            </Field>
+          </div>
+          <Button className="mt-4" onClick={onSaveLinks} disabled={isPendingLinks}>
+            Save
+          </Button>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Interview research prompts</CardTitle>

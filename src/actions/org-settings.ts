@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { logAudit } from "@/lib/audit";
-import { invalidateAttendanceThresholdCache, RESEARCH_PROMPTS_SETTING_KEY } from "@/lib/data/org-settings";
+import {
+  invalidateAttendanceThresholdCache,
+  RESEARCH_PROMPTS_SETTING_KEY,
+  WELCOME_LINK_SETTING_KEYS,
+  type WelcomeLinks,
+} from "@/lib/data/org-settings";
 import { validateResearchPrompts, type ResearchPrompt } from "@/lib/interview-guide";
 
 export interface ActionResult {
@@ -75,5 +80,29 @@ export async function updateResearchPrompts(prompts: ResearchPrompt[]): Promise<
 
   revalidatePath("/portal/admin");
   revalidatePath("/portal/admin/applicants");
+  return {};
+}
+
+/** The interest form and shared Drive links in the consultant welcome email. Blank falls back to the default. RLS restricts this to exec. */
+export async function updateWelcomeLinks(links: WelcomeLinks): Promise<ActionResult> {
+  const cleaned = { interestFormUrl: links.interestFormUrl.trim(), driveUrl: links.driveUrl.trim() };
+  for (const url of Object.values(cleaned)) {
+    if (url && !/^https:\/\/\S+$/i.test(url)) return { error: "Links must start with https://" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("org_settings").upsert(
+    [
+      { key: WELCOME_LINK_SETTING_KEYS.interestFormUrl, value: cleaned.interestFormUrl },
+      { key: WELCOME_LINK_SETTING_KEYS.driveUrl, value: cleaned.driveUrl },
+    ],
+    { onConflict: "key" },
+  );
+  if (error) return { error: error.message };
+
+  const actor = await getCurrentProfile();
+  await logAudit(actor.id, "settings.welcome_links_changed");
+
+  revalidatePath("/portal/admin/settings");
   return {};
 }

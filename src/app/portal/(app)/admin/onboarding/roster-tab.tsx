@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PersonAvatar } from "@/components/person-avatar";
+import { isValidUcscEmail } from "@/lib/coffee-chat";
 import { useConfirm } from "@/components/confirm-dialog";
 
 function ChapterEmailInput({ id, value }: { id: string; value: string | null }) {
@@ -200,7 +201,7 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
     const again = picked.filter((r) => r.jc.welcomedAt).length;
     const ok = await confirm({
       title: `Email ${picked.length} ${picked.length === 1 ? "consultant" : "consultants"}?`,
-      description: `Sends their 180DC email, temporary password and a walkthrough for the public profile${again ? ` (${again} already got it and will get it again)` : ""}. It goes to their personal email on the roster.`,
+      description: `Sends the Consultant offer with their 180DC login, the interest form and next steps${again ? ` (${again} already got it and will get it again)` : ""}. It goes to the UCSC email on the roster.`,
       confirmLabel: "Send welcome email",
     });
     if (!ok) return;
@@ -313,7 +314,14 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
                     <PersonAvatar name={jc.name} />
                     <div className="min-w-0">
                       <div className="truncate font-semibold">{jc.name}</div>
-                      <div className="truncate text-[13px] text-muted-foreground">{jc.email ?? "No email"}</div>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-[13px] text-muted-foreground">{jc.email ?? "No email"}</span>
+                        {!jc.email || !isValidUcscEmail(jc.email) ? (
+                          <Badge variant="warn" title="The welcome email goes here. Edit the JC to add their @ucsc.edu address.">
+                            Not UCSC
+                          </Badge>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 </TableCell>
