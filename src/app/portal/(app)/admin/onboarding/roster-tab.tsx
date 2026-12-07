@@ -12,6 +12,7 @@ import {
   scheduleJcWelcomeEmails,
   sendJcWelcomeEmails,
   sendWelcomePreview,
+  sendWelcomePreviewForJc,
   setJcChapterEmail,
 } from "@/actions/jc-onboarding";
 import type { OnboardingData } from "@/lib/data/onboarding";
@@ -311,6 +312,16 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
     });
   }
 
+  function previewSelected() {
+    const jc = rows.find((r) => selected.has(r.jc.id))?.jc;
+    if (!jc) return;
+    startTransition(async () => {
+      const result = await sendWelcomePreviewForJc(jc.id);
+      if (result.error) toast.error(result.error);
+      else toast.success(`${jc.name}'s email sent to you. The subject shows where it would really go.`);
+    });
+  }
+
   function toggle(id: string) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -365,6 +376,11 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
             <Button variant="outline" size="sm" disabled={pending} onClick={welcomeSelected}>
               Send welcome email
             </Button>
+            {selected.size === 1 && (
+              <Button variant="outline" size="sm" disabled={pending} onClick={previewSelected}>
+                Preview as this JC
+              </Button>
+            )}
             <Button variant="outline" size="sm" disabled={pending} onClick={removeSelected}>
               Remove selected
             </Button>

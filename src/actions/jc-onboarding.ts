@@ -16,7 +16,7 @@ import { bulkCreateMembers } from "@/actions/members";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getDefaultBulkPassword, getWelcomeLinks } from "@/lib/data/org-settings";
 import { sendEmail } from "@/lib/email/send";
-import { deliverWelcomeEmails, WELCOME_RECIPIENT_COLUMNS } from "@/lib/email/deliver-welcome";
+import { deliverWelcomeEmails, deliverWelcomePreview, WELCOME_RECIPIENT_COLUMNS } from "@/lib/email/deliver-welcome";
 import { buildConsultantWelcomeEmail, quarterAfter } from "@/lib/email/consultant-welcome";
 import type { OnboardingMark } from "@/lib/supabase/database.types";
 
@@ -610,6 +610,22 @@ export async function cancelJcWelcomeSchedule(ids: string[]): Promise<ActionResu
   if (data.length > 0) await logAudit(denied.profile.id, "onboarding.welcome_schedule_cancelled", undefined, `${data.length} JC(s)`);
   revalidatePath(PATH);
   return { cancelled: data.length };
+}
+
+/** Sends one JC's real welcome email (their name, 180DC login, start quarter) to the signed-in exec. */
+export async function sendWelcomePreviewForJc(id: string): Promise<ActionResult> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const supabase = await createClient();
+  const { data: jc, error } = await supabase
+    .from("onboarding_jcs")
+    .select(WELCOME_RECIPIENT_COLUMNS)
+    .eq("id", id)
+    .is("removed_at", null)
+    .maybeSingle();
+  if (error) return { error: error.message };
+  if (!jc) return { error: "That JC isn't on the roster." };
+  return deliverWelcomePreview(supabase, jc, denied.profile.email);
 }
 
 /** Sends the welcome email to the signed-in exec with sample details, so they can see exactly what JCs get. */
