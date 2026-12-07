@@ -61,5 +61,12 @@
       "path": "/api/cron/outreach-discover",
       "schedule": "0 14 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "welcome-emails": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/welcome-emails",
+      "requestMethod": "GET"
+    }
+  }
 }

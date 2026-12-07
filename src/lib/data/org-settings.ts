@@ -1,6 +1,10 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { parseResearchPrompts, type ResearchPrompt } from "@/lib/interview-guide";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
+
+type SettingsClient = SupabaseClient<Database>;
 
 export const DEFAULT_ATTENDANCE_ALERT_THRESHOLD = 0.8;
 
@@ -44,8 +48,9 @@ export function invalidateAttendanceThresholdCache() {
  * The shared temp password new/reset accounts get before being forced to set their own.
  * Exec set it in Admin > Settings; there is deliberately no default in code. Empty means unset.
  */
-export async function getDefaultBulkPassword(): Promise<string> {
-  const supabase = await createClient();
+/** Pass `client` from jobs with no signed-in user (the admin client). */
+export async function getDefaultBulkPassword(client?: SettingsClient): Promise<string> {
+  const supabase = client ?? (await createClient());
   const { data } = await supabase
     .from("org_settings")
     .select("value")
@@ -79,8 +84,8 @@ export interface WelcomeLinks {
 }
 
 /** The links in the consultant welcome email that execs can change. Empty means the email uses its default. */
-export async function getWelcomeLinks(): Promise<WelcomeLinks> {
-  const supabase = await createClient();
+export async function getWelcomeLinks(client?: SettingsClient): Promise<WelcomeLinks> {
+  const supabase = client ?? (await createClient());
   const { data } = await supabase
     .from("org_settings")
     .select("key, value")

@@ -302,6 +302,8 @@ export interface Database {
           promoted_at: string | null;
           promoted_user_id: string | null;
           welcomed_at: string | null;
+          welcome_send_at: string | null;
+          welcome_error: string | null;
           removed_at: string | null;
           removed_reason: string | null;
           created_at: string;
@@ -315,6 +317,8 @@ export interface Database {
           promoted_at?: string | null;
           promoted_user_id?: string | null;
           welcomed_at?: string | null;
+          welcome_send_at?: string | null;
+          welcome_error?: string | null;
           removed_at?: string | null;
           removed_reason?: string | null;
           created_at?: string;

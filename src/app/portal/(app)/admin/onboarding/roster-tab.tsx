@@ -8,6 +8,8 @@ import {
   removeOnboardingJc,
   removeOnboardingJcs,
   restoreOnboardingJc,
+  cancelJcWelcomeSchedule,
+  scheduleJcWelcomeEmails,
   sendJcWelcomeEmails,
   sendWelcomePreview,
   setJcChapterEmail,
@@ -35,6 +37,97 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PersonAvatar } from "@/components/person-avatar";
 import { isValidUcscEmail } from "@/lib/coffee-chat";
 import { useConfirm } from "@/components/confirm-dialog";
+import { Label } from "@/components/ui/label";
+import { ORG_TIME_ZONE, formatOrgDate } from "@/lib/date";
+
+/** "Tue, Dec 8, 9:00 AM" in Pacific time, however the exec's laptop is set. */
+function formatSendAt(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: ORG_TIME_ZONE,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+interface WelcomeTarget {
+  ids: string[];
+  /** How many of them already got the email. */
+  again: number;
+}
+
+function WelcomeDialog({ target, onClose, onDone }: { target: WelcomeTarget | null; onClose: () => void; onDone: () => void }) {
+  const [later, setLater] = useState(false);
+  const [date, setDate] = useState(() => formatOrgDate(new Date(Date.now() + 24 * 60 * 60 * 1000)));
+  const [time, setTime] = useState("09:00");
+  const [pending, startTransition] = useTransition();
+  const count = target?.ids.length ?? 0;
+
+  function submit() {
+    if (!target) return;
+    startTransition(async () => {
+      if (later) {
+        const result = await scheduleJcWelcomeEmails(target.ids, date, time);
+        if (result.error) {
+          toast.error(result.error);
+          return;
+        }
+        toast.success(`Welcome email scheduled for ${result.scheduled}.${result.skipped ? ` ${result.skipped} skipped (not consultants yet).` : ""}`);
+      } else {
+        const result = await sendJcWelcomeEmails(target.ids);
+        if (result.error) {
+          toast.error(result.error);
+          return;
+        }
+        if (result.sent) toast.success(`Welcome email sent to ${result.sent}.`);
+        if (result.failed?.length) toast.error(result.failed.slice(0, 3).map((f) => `${f.name}: ${f.message}`).join(" "));
+      }
+      onDone();
+    });
+  }
+
+  return (
+    <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            Email {count} {count === 1 ? "consultant" : "consultants"}?
+          </DialogTitle>
+          <DialogDescription>
+            Sends the Consultant offer with their 180DC login, the interest form and next steps
+            {target?.again ? ` (${target.again} already got it and will get it again)` : ""}. It goes to the UCSC email on the
+            roster.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Label className="flex items-center gap-2 font-normal">
+            <Checkbox checked={later} onCheckedChange={(c) => setLater(c === true)} disabled={pending} />
+            Send later
+          </Label>
+          {later && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-2">
+                <Input type="date" aria-label="Send date" className="w-44" value={date} onChange={(e) => setDate(e.target.value)} disabled={pending} />
+                <Input type="time" aria-label="Send time" className="w-36" value={time} onChange={(e) => setTime(e.target.value)} disabled={pending} />
+              </div>
+              <p className="text-[13px] text-muted-foreground">Pacific time. It goes out within about 30 minutes of this.</p>
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={pending}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={pending || (later && (!date || !time))}>
+            {later ? "Schedule email" : "Send now"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function ChapterEmailInput({ id, value }: { id: string; value: string | null }) {
   const [text, setText] = useState(value ?? "");
@@ -118,6 +211,7 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
   const [confirm, dialog] = useConfirm();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [welcomeTarget, setWelcomeTarget] = useState<WelcomeTarget | null>(null);
 
   const rows = useMemo(() => {
     const takenIds = new Set(data.meetings.filter((m) => m.taken).map((m) => m.id));
@@ -192,26 +286,20 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
     });
   }
 
-  async function welcomeSelected() {
+  function welcomeSelected() {
     const picked = rows.filter((r) => selected.has(r.jc.id) && r.jc.promotedAt);
     if (picked.length === 0) {
       toast.error("Make them consultants first, then send the welcome email.");
       return;
     }
-    const again = picked.filter((r) => r.jc.welcomedAt).length;
-    const ok = await confirm({
-      title: `Email ${picked.length} ${picked.length === 1 ? "consultant" : "consultants"}?`,
-      description: `Sends the Consultant offer with their 180DC login, the interest form and next steps${again ? ` (${again} already got it and will get it again)` : ""}. It goes to the UCSC email on the roster.`,
-      confirmLabel: "Send welcome email",
-    });
-    if (!ok) return;
+    setWelcomeTarget({ ids: picked.map((r) => r.jc.id), again: picked.filter((r) => r.jc.welcomedAt).length });
+  }
+
+  function cancelSchedule(id: string, name: string) {
     startTransition(async () => {
-      const result = await sendJcWelcomeEmails(picked.map((r) => r.jc.id));
+      const result = await cancelJcWelcomeSchedule([id]);
       if (result.error) toast.error(result.error);
-      else {
-        if (result.sent) toast.success(`Welcome email sent to ${result.sent}.`);
-        if (result.failed?.length) toast.error(result.failed.slice(0, 3).map((f) => `${f.name}: ${f.message}`).join(" "));
-      }
+      else toast.success(`Scheduled email for ${name} cancelled.`);
     });
   }
 
@@ -250,6 +338,12 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
     <div className="space-y-6">
       {dialog}
       <PasteEmailsDialog quarterId={quarterId} open={pasteOpen} onOpenChange={setPasteOpen} />
+      <WelcomeDialog
+        key={welcomeTarget?.ids.join() ?? "closed"}
+        target={welcomeTarget}
+        onClose={() => setWelcomeTarget(null)}
+        onDone={() => setWelcomeTarget(null)}
+      />
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" disabled={pending} onClick={sendPreview}>
           Email me a preview
@@ -328,8 +422,35 @@ export function RosterTab({ data, thresholds, quarterId }: { data: OnboardingDat
                 <TableCell>
                   {jc.promotedAt ? (
                     <div className="flex flex-col items-start gap-0.5">
-                      <Badge variant="ok">{jc.welcomedAt ? "Consultant · emailed" : "Consultant"}</Badge>
+                      {jc.welcomeSendAt ? (
+                        <Badge variant="info">Consultant · scheduled</Badge>
+                      ) : jc.welcomeError ? (
+                        <Badge variant="warn" title={jc.welcomeError}>
+                          Consultant · email failed
+                        </Badge>
+                      ) : (
+                        <Badge variant="ok">{jc.welcomedAt ? "Consultant · emailed" : "Consultant"}</Badge>
+                      )}
                       <span className="text-[13px] text-muted-foreground">{jc.chapterEmail}</span>
+                      {jc.welcomeSendAt && (
+                        <span className="flex items-center gap-1 text-[13px] text-muted-foreground">
+                          Sends {formatSendAt(jc.welcomeSendAt)}
+                          <Button
+                            variant="link"
+                            size="sm"
+                            className="h-auto p-0 text-[13px]"
+                            disabled={pending}
+                            onClick={() => cancelSchedule(jc.id, jc.name)}
+                          >
+                            Cancel
+                          </Button>
+                        </span>
+                      )}
+                      {!jc.welcomeSendAt && jc.welcomeError && (
+                        <span className="max-w-56 truncate text-[13px] text-muted-foreground" title={jc.welcomeError}>
+                          {jc.welcomeError}
+                        </span>
+                      )}
                     </div>
                   ) : (
                     <ChapterEmailInput id={jc.id} value={jc.chapterEmail} />

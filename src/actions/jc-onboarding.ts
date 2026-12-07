@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { isExec } from "@/lib/auth/roles";
 import { logAudit } from "@/lib/audit";
-import { getOrgTodayDateString } from "@/lib/date";
+import { getOrgTodayDateString, zonedDateTimeToUtc } from "@/lib/date";
 import { ONBOARDING_MARKS, parseJcLines } from "@/lib/onboarding-attendance";
 import { getApplicantRows } from "@/lib/data/recruit";
 import { getScoringBundle } from "@/lib/data/recruit-scoring";
@@ -16,6 +16,7 @@ import { bulkCreateMembers } from "@/actions/members";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getDefaultBulkPassword, getWelcomeLinks } from "@/lib/data/org-settings";
 import { sendEmail } from "@/lib/email/send";
+import { deliverWelcomeEmails, WELCOME_RECIPIENT_COLUMNS } from "@/lib/email/deliver-welcome";
 import { buildConsultantWelcomeEmail, quarterAfter } from "@/lib/email/consultant-welcome";
 import type { OnboardingMark } from "@/lib/supabase/database.types";
 
@@ -544,52 +545,71 @@ export async function sendJcWelcomeEmails(
   const denied = await requireExec();
   if (denied.error) return { error: denied.error };
   if (ids.length === 0) return { error: "Select at least one JC." };
-  const password = await getDefaultBulkPassword();
-  if (!password) return { error: "Set a default password in Admin > Settings first." };
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  if (!siteUrl) return { error: "NEXT_PUBLIC_SITE_URL is not set." };
 
   const supabase = await createClient();
   const { data: jcs, error: readError } = await supabase
     .from("onboarding_jcs")
-    .select("id, name, email, chapter_email, promoted_at, quarter_id")
+    .select(WELCOME_RECIPIENT_COLUMNS)
     .in("id", ids) // in-ok: one onboarding cohort of junior consultants
     .is("removed_at", null);
   if (readError) return { error: readError.message };
-  const quarterIds = [...new Set(jcs.map((j) => j.quarter_id))];
-  const [links, { data: quarters }] = await Promise.all([
-    getWelcomeLinks(),
-    supabase.from("quarters").select("id, name").in("id", quarterIds), // in-ok: the cohort's quarter(s)
-  ]);
-  const quarterName = new Map((quarters ?? []).map((q) => [q.id, q.name]));
 
-  const failed: { name: string; message: string }[] = [];
-  let sent = 0;
-  for (const j of jcs) {
-    if (!j.promoted_at || !j.chapter_email) {
-      failed.push({ name: j.name, message: "Make them a consultant first." });
-      continue;
-    }
-    const content = buildConsultantWelcomeEmail({
-      firstName: j.name.split(" ")[0],
-      chapterEmail: j.chapter_email,
-      password,
-      siteUrl,
-      // They start the quarter after the one they trained in.
-      startQuarter: quarterAfter(quarterName.get(j.quarter_id)),
-      ...links,
-    });
-    try {
-      await sendEmail({ to: j.email ?? j.chapter_email, ...content });
-      await supabase.from("onboarding_jcs").update({ welcomed_at: new Date().toISOString() }).eq("id", j.id);
-      sent++;
-    } catch (err) {
-      failed.push({ name: j.name, message: err instanceof Error ? err.message : "Send failed." });
-    }
-  }
-  if (sent > 0) await logAudit(denied.profile.id, "onboarding.welcome_emails_sent", undefined, `${sent} JC(s)`);
+  const result = await deliverWelcomeEmails(supabase, jcs);
+  if (result.error) return { error: result.error };
+  if (result.sent > 0) await logAudit(denied.profile.id, "onboarding.welcome_emails_sent", undefined, `${result.sent} JC(s)`);
   revalidatePath(PATH);
-  return { sent, failed };
+  return { sent: result.sent, failed: result.failed };
+}
+
+/**
+ * Schedule the welcome email for a Pacific date and time ("YYYY-MM-DD", "HH:MM"). The
+ * welcome-emails schedule checks every 15 minutes, so it lands within about half an hour.
+ */
+export async function scheduleJcWelcomeEmails(
+  ids: string[],
+  date: string,
+  time: string,
+): Promise<ActionResult & { scheduled?: number; skipped?: number }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  if (ids.length === 0) return { error: "Select at least one JC." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Pick a date and time." };
+  const sendAt = zonedDateTimeToUtc(date, time);
+  if (sendAt.getTime() <= Date.now()) return { error: "Pick a time in the future." };
+  if (!(await getDefaultBulkPassword())) return { error: "Set a default password in Admin > Settings first." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("onboarding_jcs")
+    .update({ welcome_send_at: sendAt.toISOString(), welcome_error: null })
+    .in("id", ids) // in-ok: one onboarding cohort of junior consultants
+    .is("removed_at", null)
+    .not("promoted_at", "is", null)
+    .not("chapter_email", "is", null)
+    .select("id");
+  if (error) return { error: error.message };
+  if (data.length > 0) {
+    await logAudit(denied.profile.id, "onboarding.welcome_emails_scheduled", undefined, `${data.length} JC(s) for ${date} ${time} Pacific`);
+  }
+  revalidatePath(PATH);
+  return { scheduled: data.length, skipped: ids.length - data.length };
+}
+
+/** Cancel a scheduled welcome email that hasn't gone out yet. */
+export async function cancelJcWelcomeSchedule(ids: string[]): Promise<ActionResult & { cancelled?: number }> {
+  const denied = await requireExec();
+  if (denied.error) return { error: denied.error };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("onboarding_jcs")
+    .update({ welcome_send_at: null })
+    .in("id", ids) // in-ok: one onboarding cohort of junior consultants
+    .not("welcome_send_at", "is", null)
+    .select("id");
+  if (error) return { error: error.message };
+  if (data.length > 0) await logAudit(denied.profile.id, "onboarding.welcome_schedule_cancelled", undefined, `${data.length} JC(s)`);
+  revalidatePath(PATH);
+  return { cancelled: data.length };
 }
 
 /** Sends the welcome email to the signed-in exec with sample details, so they can see exactly what JCs get. */

@@ -14,6 +14,10 @@ export interface OnboardingJc {
   chapterEmail: string | null;
   promotedAt: string | null;
   welcomedAt: string | null;
+  /** When the scheduled welcome email goes out; null when none is scheduled. */
+  welcomeSendAt: string | null;
+  /** Why the last scheduled send failed. */
+  welcomeError: string | null;
   removedAt: string | null;
   removedReason: string | null;
   createdAt: string;
@@ -44,7 +48,7 @@ export async function getOnboardingData(quarterId: string): Promise<OnboardingDa
   const [jcsRes, meetingsRes] = await Promise.all([
     supabase
       .from("onboarding_jcs")
-      .select("id, name, email, chapter_email, promoted_at, welcomed_at, removed_at, removed_reason, created_at")
+      .select("id, name, email, chapter_email, promoted_at, welcomed_at, welcome_send_at, welcome_error, removed_at, removed_reason, created_at")
       .eq("quarter_id", quarterId)
       .order("name", { ascending: true }),
     supabase
@@ -74,6 +78,8 @@ export async function getOnboardingData(quarterId: string): Promise<OnboardingDa
       chapterEmail: j.chapter_email,
       promotedAt: j.promoted_at,
       welcomedAt: j.welcomed_at,
+      welcomeSendAt: j.welcome_send_at,
+      welcomeError: j.welcome_error,
       removedAt: j.removed_at,
       removedReason: j.removed_reason,
       createdAt: j.created_at,
