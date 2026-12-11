@@ -114,6 +114,7 @@ export function LedgerView({
   const project = projects.find((p) => p.id === projectParam) ?? null;
 
   const names = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
+  const knownNames = useMemo(() => [...new Set(entries.map((e) => e.counterparty_name?.trim()).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b)), [entries]);
   const personName = (id: string | null) => (id ? (names.get(id) ?? "Unknown") : null);
   const rows = useMemo(() => {
     const base = filterEntries(entries, { pool, type, q, showVoided, project: project?.id ?? "all" });
@@ -376,6 +377,7 @@ export function LedgerView({
           if (!open) setPlanParam(null);
         }}
         people={people.filter((p) => !p.archived)}
+        knownNames={knownNames}
         projects={projects}
         plan={planned.find((x) => x.id === planParam && x.status === "planned") ?? null}
         unofficialHolderId={unofficialHolderId}

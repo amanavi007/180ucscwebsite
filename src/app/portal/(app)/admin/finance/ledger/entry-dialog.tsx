@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FilterChip } from "@/components/filter-chip";
+import { NameCombobox } from "@/components/name-combobox";
 import { SimpleSelect } from "../simple-select";
 
 type Kind = Extract<EntryType, "expense" | "income" | "transfer">;
@@ -50,6 +51,7 @@ export function EntryDialog({
   unofficialHolderId,
   plan,
   defaultProjectId,
+  knownNames = [],
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -60,6 +62,8 @@ export function EntryDialog({
   plan: PlannedItem | null;
   /** The project tab the ledger is on, so new entries land in it. */
   defaultProjectId?: string | null;
+  /** Names used on earlier entries (businesses, mostly), offered as suggestions next to the members. */
+  knownNames?: string[];
 }) {
   const [kind, setKind] = useState<Kind>("expense");
   const [date, setDate] = useState(plan?.target_date ?? getOrgTodayDateString());
@@ -438,7 +442,13 @@ export function EntryDialog({
                 <div id="entry-more" className="space-y-3 rounded-[18px] border bg-card p-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="entry-who">{kind === "income" ? "From" : "Paid to"}</Label>
-                    <Input id="entry-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder={kind === "income" ? "A client, Karan…" : "Costco, Staples…"} />
+                    <NameCombobox
+                      id="entry-who"
+                      value={who}
+                      onChange={setWho}
+                      options={[...people.map((p) => ({ label: p.name, hint: "Member" })), ...knownNames.map((n) => ({ label: n }))]}
+                      placeholder={kind === "income" ? "A client, Karan…" : "Costco, Staples…"}
+                    />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="min-w-0 space-y-1.5">
