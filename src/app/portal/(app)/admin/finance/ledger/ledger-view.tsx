@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { autoCategorizeEntries } from "@/actions/finance";
 import { guessCategory } from "@/lib/finance/categorize";
@@ -10,6 +10,7 @@ import { groupEntries, type LedgerItem, type QuarterSpan } from "@/lib/finance/l
 import { formatDateParts } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { filterEntries } from "@/lib/finance/ledger-filter";
+import { ledgerStatus, ledgerTotals, missingReceipt } from "@/lib/finance/ledger-status";
 import { projectSummary } from "@/lib/finance/planned";
 import { projectCsvRows, projectSummaryText } from "@/lib/finance/project-report";
 import { downloadCsv, toCsv } from "@/lib/csv";
@@ -18,6 +19,8 @@ import type { CollectionItem } from "@/lib/finance/collections";
 import { POOL_LABELS, type LedgerEntry, type PoolConfig } from "@/lib/finance/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FilterChip } from "@/components/filter-chip";
 import { ListSearch } from "@/components/list-search";
@@ -98,6 +101,7 @@ export function LedgerView({
   const [fillingProject, setFillingProject] = useState(false);
   const [q, setQ] = useState("");
   const [showVoided, setShowVoided] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "owed" | "no-receipt">("all");
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [groupKey, setGroupKey] = useState<string | null>(null);
@@ -111,12 +115,18 @@ export function LedgerView({
 
   const names = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const personName = (id: string | null) => (id ? (names.get(id) ?? "Unknown") : null);
-  const rows = useMemo(() => filterEntries(entries, { pool, type, q, showVoided, project: project?.id ?? "all" }), [entries, pool, type, q, showVoided, project]);
+  const rows = useMemo(() => {
+    const base = filterEntries(entries, { pool, type, q, showVoided, project: project?.id ?? "all" });
+    if (statusFilter === "owed") return base.filter((e) => e.fronted_by && (owedByExpense[e.id] ?? 0) > 0);
+    if (statusFilter === "no-receipt") return base.filter((e) => missingReceipt(e, receiptCounts[e.id] ?? 0));
+    return base;
+  }, [entries, pool, type, q, showVoided, project, statusFilter, owedByExpense, receiptCounts]);
+  const totals = useMemo(() => ledgerTotals(entries, currentQuarterStart, owedByExpense, receiptCounts), [entries, currentQuarterStart, owedByExpense, receiptCounts]);
   const items = useMemo(() => groupEntries(rows, quarters), [rows, quarters]);
   const { current: currentItems, older } = useMemo(() => splitByQuarter(items, quarters, currentQuarterStart), [items, quarters, currentQuarterStart]);
   const [openQuarters, setOpenQuarters] = useState<string[]>([]);
   // A search or filter should find older entries too, so those sections open themselves.
-  const searching = q.trim() !== "" || pool !== "all" || type !== "all" || !!project;
+  const searching = q.trim() !== "" || pool !== "all" || type !== "all" || !!project || statusFilter !== "all";
   const openGroup = items.find((i) => i.kind === "group" && i.key === groupKey);
   const opened = entries.find((e) => e.id === openId) ?? null;
   const uncategorized = useMemo(
@@ -130,7 +140,8 @@ export function LedgerView({
                 const parts = formatDateParts(e.date);
                 const sign = e.type === "income" ? "+" : e.type === "transfer" ? "" : "−";
                 const fronter = personName(e.fronted_by);
-                const owed = owedByExpense[e.id] ?? 0;
+                const status = ledgerStatus(e, owedByExpense[e.id] ?? 0, fronter);
+                const noReceipt = !e.voided_at && missingReceipt(e, receiptCounts[e.id] ?? 0);
                 return (
                   <TableRow
                     key={e.id}
@@ -153,13 +164,12 @@ export function LedgerView({
                         {e.description || TYPE_LABELS[e.type]}
                       </button>
                       <p className="text-xs text-muted-foreground">
-                        {[fronter ? `Paid by ${fronter}` : null, e.counterparty_name, e.project_id ? projects.find((p) => p.id === e.project_id)?.name : null, e.counterparty_member_id ? personName(e.counterparty_member_id) : null]
+                        {[e.category, e.counterparty_name, e.project_id ? projects.find((p) => p.id === e.project_id)?.name : null, e.counterparty_member_id ? personName(e.counterparty_member_id) : null]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
                     </TableCell>
-                    <TableCell>{e.category ?? ""}</TableCell>
-                    <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
+                    <TableCell className={`text-right text-base font-bold whitespace-nowrap tabular-nums ${e.type === "income" && !e.voided_at ? "text-status-ok-foreground" : ""}`}>
                       {sign}
                       {formatMoney(toCents(e.amount))}
                     </TableCell>
@@ -168,21 +178,22 @@ export function LedgerView({
                         <span className="whitespace-nowrap">
                           {e.pool ? POOL_LABELS[e.pool] : ''} → {e.to_pool ? POOL_LABELS[e.to_pool] : ''}
                         </span>
-                      ) : fronter ? (
-                        <span className="text-muted-foreground">—</span>
-                      ) : (
+                      ) : fronter ? null : (
                         <PoolChip pool={e.pool} />
                       )}
                     </TableCell>
                     <TableCell>
-                      {e.voided_at ? (
-                        <Badge variant="muted">Voided</Badge>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {fronter && <Badge variant={owed > 0 ? "warn" : "ok"}>{owed > 0 ? `Owed ${formatMoney(owed)}` : "Paid back"}</Badge>}
-                          {e.type === "expense" && !receiptCounts[e.id] && !e.is_history && <Badge variant="muted">No receipt</Badge>}
-                        </div>
-                      )}
+                      <div className="flex flex-col items-start gap-1">
+                        {status.tone === "calm" ? (
+                          <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-status-ok-foreground">
+                            <Check className="size-3.5" aria-hidden />
+                            {status.label}
+                          </span>
+                        ) : (
+                          <Badge variant={status.tone}>{status.label}</Badge>
+                        )}
+                        {noReceipt && <Badge variant="muted">No receipt</Badge>}
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -195,7 +206,6 @@ export function LedgerView({
               <TableRow>
                 <TableHead>Date</TableHead>
                 <TableHead>What</TableHead>
-                <TableHead>Category</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead>Pool</TableHead>
                 <TableHead>Status</TableHead>
@@ -230,13 +240,21 @@ export function LedgerView({
                 Auto-categorize {uncategorized}
               </Button>
             )}
-            <Button variant="outline" onClick={() => setVenmoOpen(true)}>
-              Import Venmo
-            </Button>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              Import from sheet
-            </Button>
-            <Button onClick={() => setNewParam("1")}>Add entry</Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="outline">
+                    More
+                    <ChevronDown className="size-4" aria-hidden />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setVenmoOpen(true)}>Import Venmo</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setImportOpen(true)}>Import from sheet</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button size="lg" onClick={() => setNewParam("1")}>Add entry</Button>
           </>
         }
       />
@@ -276,19 +294,27 @@ export function LedgerView({
         />
       )}
 
+      <QuarterStrip totals={totals} status={statusFilter} onStatus={setStatusFilter} />
+
       <div className="flex flex-wrap items-center gap-2">
-        {POOL_FILTERS.map((f) => (
-          <FilterChip key={f.value} selected={pool === f.value} onClick={() => setPoolParam(f.value === "all" ? null : f.value)}>
-            {f.label}
-          </FilterChip>
-        ))}
-        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
         {TYPE_FILTERS.map((f) => (
           <FilterChip key={f.value} selected={type === f.value} onClick={() => setTypeParam(f.value === "all" ? null : f.value)}>
             {f.label}
           </FilterChip>
         ))}
         <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+        <Select value={pool} onValueChange={(v) => setPoolParam(!v || v === "all" ? null : v)}>
+          <SelectTrigger size="sm" className="w-40" aria-label="Pool">
+            <SelectValue>{(value: string) => POOL_FILTERS.find((f) => f.value === value)?.label ?? "All pools"}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {POOL_FILTERS.map((f) => (
+              <SelectItem key={f.value} value={f.value}>
+                {f.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <FilterChip selected={showVoided} onClick={() => setShowVoided((v) => !v)}>
           Show voided
         </FilterChip>
@@ -413,12 +439,11 @@ function GroupRow({ group, onOpen }: { group: GroupItem; onOpen: () => void }) {
           {group.label} · {group.entries.length} {first.type === "income" ? "payments" : "entries"}
         </button>
         <p className="text-xs text-muted-foreground">
-          {group.quarterName}
+          {[categories.length === 1 ? categories[0] : categories.length > 1 ? "Mixed" : null, group.quarterName].filter(Boolean).join(" · ")}
           {shown ? ` · ${shown}${group.people.length > 3 ? ` +${group.people.length - 3}` : ""}` : ""}
         </p>
       </TableCell>
-      <TableCell>{categories.length === 1 ? categories[0] : categories.length > 1 ? "Mixed" : ""}</TableCell>
-      <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
+      <TableCell className="text-right text-base font-bold whitespace-nowrap tabular-nums">
         {sign}
         {formatMoney(group.totalCents)}
       </TableCell>
@@ -483,6 +508,44 @@ function ProjectStrip({
           Add existing entries
         </Button>
       </div>
+    </section>
+  );
+}
+
+/** This quarter at a glance. Owed and Missing receipt narrow the list below when clicked. */
+function QuarterStrip({
+  totals,
+  status,
+  onStatus,
+}: {
+  totals: ReturnType<typeof ledgerTotals>;
+  status: "all" | "owed" | "no-receipt";
+  onStatus: (s: "all" | "owed" | "no-receipt") => void;
+}) {
+  const net = `${totals.netCents < 0 ? "−" : "+"}${formatMoney(Math.abs(totals.netCents))}`;
+  const filterTile = (key: "owed" | "no-receipt", tone: string, value: string, label: string) => (
+    <button
+      type="button"
+      aria-pressed={status === key}
+      onClick={() => onStatus(status === key ? "all" : key)}
+      className={`rounded-[18px] px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone} ${status === key ? "ring-2 ring-foreground" : ""}`}
+    >
+      <span className="block font-heading text-2xl font-extrabold tabular-nums">{value}</span>
+      <span className="block text-sm">{label}</span>
+    </button>
+  );
+  return (
+    <section aria-label="This quarter" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="rounded-[18px] bg-sidebar px-4 py-3 text-sidebar-primary">
+        <span className="block font-heading text-2xl font-extrabold tabular-nums">{net}</span>
+        <span className="block text-sm text-sidebar-foreground">Net this quarter</span>
+      </div>
+      <div className="rounded-[18px] border bg-card px-4 py-3">
+        <span className="block font-heading text-2xl font-extrabold tabular-nums">{formatMoney(totals.receivedCents)}</span>
+        <span className="block text-sm text-muted-foreground">Received</span>
+      </div>
+      {filterTile("owed", "bg-status-warn text-status-warn-foreground", formatMoney(totals.owedCents), `Owed to members · ${totals.owedCount} ${totals.owedCount === 1 ? "entry" : "entries"}`)}
+      {filterTile("no-receipt", "bg-status-bad text-status-bad-foreground", String(totals.noReceiptCount), "Missing a receipt")}
     </section>
   );
 }
