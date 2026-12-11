@@ -17,6 +17,35 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+/** A preview is one line, or a headline followed by one line per item. */
+export function splitPreview(preview: string): { headline: string; items: string[] } {
+  const [headline, ...rest] = preview.split("\n").map((l) => l.trim()).filter(Boolean);
+  return { headline: headline ?? "", items: rest };
+}
+
+/** Actions that take something away get the red outlined confirm button; adding or changing things does not. */
+export function isDestructivePreview(preview: string): boolean {
+  return /\b(delete|remove|archive|void|reset|cancel|permanently)\b/i.test(splitPreview(preview).headline);
+}
+
+function PreviewText({ preview, className, hideHeadline }: { preview: string; className?: string; hideHeadline?: boolean }) {
+  const { headline, items } = splitPreview(preview);
+  return (
+    <div className={cn("min-w-0 space-y-1.5", className)}>
+      {!hideHeadline && <p className="text-sm font-medium">{headline}</p>}
+      {items.length > 0 && (
+        <ul className="max-h-60 space-y-1 overflow-y-auto rounded-[12px] bg-card/70 px-3 py-2 text-sm">
+          {items.map((line, i) => (
+            <li key={i} className="break-words">
+              {line}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 type State = { kind: "idle" } | { kind: "busy" } | { kind: "done"; text: string } | { kind: "error"; text: string };
 
 /**
@@ -59,12 +88,15 @@ export function ProposalCard({
   }
 
   const busy = state.kind === "busy";
+  const destructive = isDestructivePreview(preview);
+  const { headline } = splitPreview(preview);
+  const confirmTitle = headline.replace(/:$/, "") || "Are you sure?";
   return (
-    <Card className={cn("my-2", warning ? "border-status-bad-foreground/30 bg-status-bad" : "border-link/30 bg-accent")}>
+    <Card className={cn("my-2", warning && destructive ? "border-status-bad-foreground/30 bg-status-bad" : "border-link/30 bg-accent")}>
       <CardContent className="space-y-3 py-3">
         <div className="flex items-start gap-2">
-          {warning && <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />}
-          <p className="text-sm font-medium">{preview}</p>
+          {warning && destructive && <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />}
+          <PreviewText preview={preview} className="flex-1" />
         </div>
         {editable && state.kind !== "done" && (
           <div className="grid gap-2 sm:grid-cols-[9rem_1fr]">
@@ -91,7 +123,7 @@ export function ProposalCard({
           <div className="flex gap-2">
             <Button
               size="sm"
-              variant={warning ? "destructive" : "default"}
+              variant={warning && destructive ? "destructive" : "default"}
               disabled={busy}
               onClick={() => (warning ? setConfirmOpen(true) : decide("approve"))}
             >
@@ -107,16 +139,16 @@ export function ProposalCard({
         <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {preview}
-                <span className="mt-2 block font-medium text-destructive">{warning}</span>
+              <AlertDialogTitle>{splitPreview(preview).items.length > 0 ? `${confirmTitle}?` : "Are you sure?"}</AlertDialogTitle>
+              <AlertDialogDescription render={<div />}>
+                <PreviewText preview={preview} hideHeadline={splitPreview(preview).items.length > 0} />
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <p className={cn("rounded-[12px] px-3 py-2 text-sm", destructive ? "bg-status-bad text-status-bad-foreground" : "bg-muted text-foreground")}>{warning}</p>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => decide("approve")}>
-                Yes, do it
+              <AlertDialogAction variant={destructive ? "destructive" : "default"} onClick={() => decide("approve")}>
+                {destructive ? "Yes, do it" : "Confirm"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

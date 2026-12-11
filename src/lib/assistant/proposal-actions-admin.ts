@@ -168,6 +168,32 @@ export const adminSchemas = {
 };
 
 const S = adminSchemas;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** One short line for the approval card: "Nov 10 · $16.42 · Heart Glasses · Saumya Kundu paid, owed back · Ditto". */
+export function ledgerLine(e: {
+  date: string;
+  type: "income" | "expense";
+  amount: number;
+  description: string;
+  who?: string | null;
+  pool?: "unofficial" | "official" | null;
+  paidByName?: string | null;
+  projectName?: string | null;
+}): string {
+  const [, m, d] = e.date.split("-").map(Number);
+  const who = e.who && !(e.paidByName ?? "").toLowerCase().includes(e.who.toLowerCase()) ? e.who : null;
+  return [
+    `${MONTHS[m - 1]} ${d}`,
+    `${e.type === "income" ? "+" : ""}$${e.amount.toFixed(2)}`,
+    who ? `${e.description} (${who})` : e.description,
+    e.paidByName ? `${e.paidByName} paid, owed back` : e.type === "income" ? `Into ${e.pool === "official" ? "Official" : "Unofficial"}` : `${e.pool === "official" ? "Official" : "Unofficial"} pool pays`,
+    e.projectName ?? null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 const human = (s: string) => s.replace(/_/g, " ");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -216,16 +242,8 @@ export const ADMIN_ACTIONS: Record<string, ProposalAction<any>> = {
   add_ledger_entries: def("add_ledger_entries", {
     schema: S.ledgerEntries,
     preview: (a) =>
-      [
-        `Add ${a.entries.length} ${a.entries.length === 1 ? "entry" : "entries"} to the finance ledger:`,
-        ...a.entries.map(
-          (e) =>
-            `${e.date} · ${e.type === "income" ? "Received" : "Spent"} $${e.amount.toFixed(2)} · ${e.description}${e.who ? ` (${e.who})` : ""}${
-              e.paidByName ? ` · ${e.paidByName} paid, owed back` : ` · ${e.pool === "official" ? "Official" : "Unofficial"}`
-            }${e.projectName ? ` · Project: ${e.projectName}` : ""}`,
-        ),
-      ].join("\n"),
-    warning: "All of them are saved together. Check the pool and amounts; an entry's amount can't be edited later, only voided.",
+      [`Add ${a.entries.length} ${a.entries.length === 1 ? "entry" : "entries"} to the finance ledger:`, ...a.entries.map(ledgerLine)].join("\n"),
+    warning: "They're saved together. Amounts can't be edited afterwards, only voided.",
   }),
   add_receipt_entry: def("add_receipt_entry", {
     schema: S.receiptEntry,
