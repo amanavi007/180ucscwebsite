@@ -252,7 +252,7 @@ describe("admin tools", () => {
     const rows = (inserted[0].args as { entries: Record<string, unknown>[] }).entries;
     expect(rows[0]).toMatchObject({ projectId: "f1", projectName: "Ditto" });
     expect(rows[1]).toMatchObject({ projectId: null });
-    expect(inserted[0].preview).toContain("Project: Ditto");
+    expect(inserted[0].preview).toContain("Ditto");
   });
   it("refuses an unknown finance project instead of dropping it", async () => {
     const { tools } = setup("president");

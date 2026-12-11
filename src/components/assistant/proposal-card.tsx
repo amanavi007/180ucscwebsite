@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { TriangleAlert } from "lucide-react";
 import {
   AlertDialog,
@@ -69,6 +70,7 @@ export function ProposalCard({
   const [edits, setEdits] = useState<Record<string, string>>(editable ?? {});
   const [state, setState] = useState<State>({ kind: "idle" });
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const router = useRouter();
 
   async function decide(decision: "approve" | "reject") {
     setConfirmOpen(false);
@@ -80,7 +82,11 @@ export function ProposalCard({
         body: JSON.stringify({ id: proposalId, decision, ...(editable && decision === "approve" ? { edits } : {}) }),
       });
       const body = (await res.json()) as { ok: boolean; error?: string };
-      if (body.ok) setState({ kind: "done", text: decision === "approve" ? "Done." : "Dismissed." });
+      if (body.ok) {
+        setState({ kind: "done", text: decision === "approve" ? "Done." : "Dismissed." });
+        // The page behind the chat (the ledger, say) re-reads its data, so the change shows up without a reload.
+        if (decision === "approve") router.refresh();
+      }
       else setState({ kind: "error", text: body.error ?? "That didn't work." });
     } catch {
       setState({ kind: "error", text: "Network problem. Check the page before trying again." });
