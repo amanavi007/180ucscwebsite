@@ -10,7 +10,7 @@ import { groupEntries, type LedgerItem, type QuarterSpan } from "@/lib/finance/l
 import { formatDateParts } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { filterEntries } from "@/lib/finance/ledger-filter";
-import { ledgerStatus, ledgerTotals, missingReceipt } from "@/lib/finance/ledger-status";
+import { ledgerStatus, ledgerTotals, missingReceipt, owedByPerson } from "@/lib/finance/ledger-status";
 import { projectSummary } from "@/lib/finance/planned";
 import { projectCsvRows, projectSummaryText } from "@/lib/finance/project-report";
 import { downloadCsv, toCsv } from "@/lib/csv";
@@ -25,10 +25,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FilterChip } from "@/components/filter-chip";
 import { ListSearch } from "@/components/list-search";
 import { PageHeader } from "@/components/page-header";
+import { PersonAvatar } from "@/components/person-avatar";
+import Link from "next/link";
 import { useUrlParam } from "@/components/url-tabs";
 import type { PlannedItem } from "@/lib/finance/planned";
 import { lockedQuarterName, type QuarterClose } from "@/lib/finance/close";
-import { PoolChip } from "../pool-chip";
 import { EntryDialog } from "./entry-dialog";
 import { EntryPanel, TYPE_LABELS } from "./entry-panel";
 import { GroupPanel } from "./group-panel";
@@ -101,7 +102,8 @@ export function LedgerView({
   const [fillingProject, setFillingProject] = useState(false);
   const [q, setQ] = useState("");
   const [showVoided, setShowVoided] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<"all" | "owed" | "no-receipt">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "no-receipt">("all");
+  const [owedTo, setOwedTo] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [groupKey, setGroupKey] = useState<string | null>(null);
@@ -118,16 +120,17 @@ export function LedgerView({
   const personName = (id: string | null) => (id ? (names.get(id) ?? "Unknown") : null);
   const rows = useMemo(() => {
     const base = filterEntries(entries, { pool, type, q, showVoided, project: project?.id ?? "all" });
-    if (statusFilter === "owed") return base.filter((e) => e.fronted_by && (owedByExpense[e.id] ?? 0) > 0);
+    if (owedTo) return base.filter((e) => e.fronted_by === owedTo && (owedByExpense[e.id] ?? 0) > 0);
     if (statusFilter === "no-receipt") return base.filter((e) => missingReceipt(e, receiptCounts[e.id] ?? 0));
     return base;
-  }, [entries, pool, type, q, showVoided, project, statusFilter, owedByExpense, receiptCounts]);
+  }, [entries, pool, type, q, showVoided, project, statusFilter, owedTo, owedByExpense, receiptCounts]);
+  const owedPeople = useMemo(() => owedByPerson(entries, currentQuarterStart, owedByExpense), [entries, currentQuarterStart, owedByExpense]);
   const totals = useMemo(() => ledgerTotals(entries, currentQuarterStart, owedByExpense, receiptCounts), [entries, currentQuarterStart, owedByExpense, receiptCounts]);
   const items = useMemo(() => groupEntries(rows, quarters), [rows, quarters]);
   const { current: currentItems, older } = useMemo(() => splitByQuarter(items, quarters, currentQuarterStart), [items, quarters, currentQuarterStart]);
   const [openQuarters, setOpenQuarters] = useState<string[]>([]);
   // A search or filter should find older entries too, so those sections open themselves.
-  const searching = q.trim() !== "" || pool !== "all" || type !== "all" || !!project || statusFilter !== "all";
+  const searching = q.trim() !== "" || pool !== "all" || type !== "all" || !!project || statusFilter !== "all" || owedTo !== null;
   const openGroup = items.find((i) => i.kind === "group" && i.key === groupKey);
   const opened = entries.find((e) => e.id === openId) ?? null;
   const uncategorized = useMemo(
@@ -150,13 +153,13 @@ export function LedgerView({
                     className={`cursor-pointer ${e.voided_at ? "text-muted-foreground line-through" : ""}`}
                     onClick={() => setOpenId(e.id)}
                   >
-                    <TableCell className="whitespace-nowrap tabular-nums">
+                    <TableCell className="w-24 whitespace-nowrap tabular-nums text-muted-foreground">
                       {parts.month} {parts.day}
                     </TableCell>
                     <TableCell>
                       <button
                         type="button"
-                        className="text-left font-semibold outline-none focus-visible:underline"
+                        className="text-left text-[0.96875rem] font-medium outline-none focus-visible:underline"
                         onClick={(ev) => {
                           ev.stopPropagation();
                           setOpenId(e.id);
@@ -164,37 +167,17 @@ export function LedgerView({
                       >
                         {e.description || TYPE_LABELS[e.type]}
                       </button>
-                      <p className="text-xs text-muted-foreground">
-                        {[e.category, e.counterparty_name, e.project_id ? projects.find((p) => p.id === e.project_id)?.name : null, e.counterparty_member_id ? personName(e.counterparty_member_id) : null]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
                     </TableCell>
-                    <TableCell className={`text-right text-base font-bold whitespace-nowrap tabular-nums ${e.type === "income" && !e.voided_at ? "text-status-ok-foreground" : ""}`}>
+                    <TableCell className="whitespace-nowrap">
+                      <StatusText
+                        label={e.type === "transfer" ? `${e.pool ? POOL_LABELS[e.pool] : ""} → ${e.to_pool ? POOL_LABELS[e.to_pool] : ""}` : status.label}
+                        tone={e.type === "transfer" ? "muted" : status.tone}
+                        noReceipt={noReceipt}
+                      />
+                    </TableCell>
+                    <TableCell className={`w-36 text-right text-base font-semibold whitespace-nowrap tabular-nums ${e.type === "income" && !e.voided_at ? "text-status-ok-foreground" : ""}`}>
                       {sign}
                       {formatMoney(toCents(e.amount))}
-                    </TableCell>
-                    <TableCell>
-                      {e.type === "transfer" ? (
-                        <span className="whitespace-nowrap">
-                          {e.pool ? POOL_LABELS[e.pool] : ''} → {e.to_pool ? POOL_LABELS[e.to_pool] : ''}
-                        </span>
-                      ) : fronter ? null : (
-                        <PoolChip pool={e.pool} />
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col items-start gap-1">
-                        {status.tone === "calm" ? (
-                          <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-status-ok-foreground">
-                            <Check className="size-3.5" aria-hidden />
-                            {status.label}
-                          </span>
-                        ) : (
-                          <Badge variant={status.tone}>{status.label}</Badge>
-                        )}
-                        {noReceipt && <Badge variant="muted">No receipt</Badge>}
-                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -207,9 +190,8 @@ export function LedgerView({
               <TableRow>
                 <TableHead>Date</TableHead>
                 <TableHead>What</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Pool</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -296,6 +278,7 @@ export function LedgerView({
       )}
 
       <QuarterStrip totals={totals} status={statusFilter} onStatus={setStatusFilter} />
+      {owedPeople.length > 0 && <OwedCards people={owedPeople} names={names} selected={owedTo} onSelect={(id) => setOwedTo((cur) => (cur === id ? null : id))} />}
 
       <div className="flex flex-wrap items-center gap-2">
         {TYPE_FILTERS.map((f) => (
@@ -427,18 +410,16 @@ function GroupRow({ group, onOpen }: { group: GroupItem; onOpen: () => void }) {
   const sign = first.type === "income" ? "+" : "−";
   const from = formatDateParts(group.firstDate);
   const to = formatDateParts(group.lastDate);
-  const categories = [...new Set(group.entries.map((e) => e.category).filter(Boolean))];
-  const shown = group.people.slice(0, 3).join(", ");
   return (
     <TableRow className="cursor-pointer" onClick={onOpen}>
-      <TableCell className="whitespace-nowrap tabular-nums">
+      <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
         {from.month} {from.day}
         {group.firstDate !== group.lastDate ? ` to ${to.month === from.month ? "" : `${to.month} `}${to.day}` : ""}
       </TableCell>
       <TableCell>
         <button
           type="button"
-          className="text-left font-semibold outline-none focus-visible:underline"
+          className="text-left text-[0.96875rem] font-medium outline-none focus-visible:underline"
           onClick={(ev) => {
             ev.stopPropagation();
             onOpen();
@@ -446,20 +427,13 @@ function GroupRow({ group, onOpen }: { group: GroupItem; onOpen: () => void }) {
         >
           {group.label} · {group.entries.length} {first.type === "income" ? "payments" : "entries"}
         </button>
-        <p className="text-xs text-muted-foreground">
-          {[categories.length === 1 ? categories[0] : categories.length > 1 ? "Mixed" : null, group.quarterName].filter(Boolean).join(" · ")}
-          {shown ? ` · ${shown}${group.people.length > 3 ? ` +${group.people.length - 3}` : ""}` : ""}
-        </p>
       </TableCell>
-      <TableCell className="text-right text-base font-bold whitespace-nowrap tabular-nums">
+      <TableCell className="whitespace-nowrap">
+        <span className="text-[0.8125rem] font-semibold text-muted-foreground">{group.entries.length} grouped</span>
+      </TableCell>
+      <TableCell className="text-right text-base font-semibold whitespace-nowrap tabular-nums">
         {sign}
         {formatMoney(group.totalCents)}
-      </TableCell>
-      <TableCell>
-        <PoolChip pool={first.pool} />
-      </TableCell>
-      <TableCell>
-        <Badge variant="info">{group.entries.length} grouped</Badge>
       </TableCell>
     </TableRow>
   );
@@ -520,30 +494,41 @@ function ProjectStrip({
   );
 }
 
-/** This quarter at a glance. Owed and Missing receipt narrow the list below when clicked. */
+/** One quiet status: a green check when settled, an amber dot when it needs someone, grey otherwise. Never a filled chip. */
+function StatusText({ label, tone, noReceipt }: { label: string; tone: "calm" | "warn" | "muted"; noReceipt: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-[0.8125rem] font-semibold">
+      {tone === "calm" ? (
+        <span className="inline-flex items-center gap-1 text-status-ok-foreground">
+          <Check className="size-3.5" aria-hidden />
+          {label}
+        </span>
+      ) : tone === "warn" ? (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden />
+          {label}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">{label}</span>
+      )}
+      {noReceipt && <span className="font-medium text-muted-foreground">· No receipt</span>}
+    </span>
+  );
+}
+
+/** This quarter at a glance. Missing a receipt narrows the list below when clicked. */
 function QuarterStrip({
   totals,
   status,
   onStatus,
 }: {
   totals: ReturnType<typeof ledgerTotals>;
-  status: "all" | "owed" | "no-receipt";
-  onStatus: (s: "all" | "owed" | "no-receipt") => void;
+  status: "all" | "no-receipt";
+  onStatus: (s: "all" | "no-receipt") => void;
 }) {
   const net = `${totals.netCents < 0 ? "−" : "+"}${formatMoney(Math.abs(totals.netCents))}`;
-  const filterTile = (key: "owed" | "no-receipt", tone: string, value: string, label: string) => (
-    <button
-      type="button"
-      aria-pressed={status === key}
-      onClick={() => onStatus(status === key ? "all" : key)}
-      className={`rounded-[18px] px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone} ${status === key ? "ring-2 ring-foreground" : ""}`}
-    >
-      <span className="block font-heading text-2xl font-extrabold tabular-nums">{value}</span>
-      <span className="block text-sm">{label}</span>
-    </button>
-  );
   return (
-    <section aria-label="This quarter" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section aria-label="This quarter" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <div className="rounded-[18px] bg-sidebar px-4 py-3 text-sidebar-primary">
         <span className="block font-heading text-2xl font-extrabold tabular-nums">{net}</span>
         <span className="block text-sm text-sidebar-foreground">Net this quarter</span>
@@ -552,8 +537,59 @@ function QuarterStrip({
         <span className="block font-heading text-2xl font-extrabold tabular-nums">{formatMoney(totals.receivedCents)}</span>
         <span className="block text-sm text-muted-foreground">Received</span>
       </div>
-      {filterTile("owed", "bg-status-warn text-status-warn-foreground", formatMoney(totals.owedCents), `Owed to members · ${totals.owedCount} ${totals.owedCount === 1 ? "entry" : "entries"}`)}
-      {filterTile("no-receipt", "bg-status-bad text-status-bad-foreground", String(totals.noReceiptCount), "Missing a receipt")}
+      <button
+        type="button"
+        aria-pressed={status === "no-receipt"}
+        onClick={() => onStatus(status === "no-receipt" ? "all" : "no-receipt")}
+        className={`rounded-[18px] bg-status-bad px-4 py-3 text-left text-status-bad-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring ${status === "no-receipt" ? "ring-2 ring-foreground" : ""}`}
+      >
+        <span className="block font-heading text-2xl font-extrabold tabular-nums">{totals.noReceiptCount}</span>
+        <span className="block text-sm">Missing a receipt</span>
+      </button>
+    </section>
+  );
+}
+
+/** Who the club still owes this quarter. Click a person to see just their entries; Pay back goes to the Owed page. */
+function OwedCards({
+  people,
+  names,
+  selected,
+  onSelect,
+}: {
+  people: ReturnType<typeof owedByPerson>;
+  names: Map<string, string>;
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const shown = people.slice(0, 4);
+  return (
+    <section aria-label="Who is owed" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {shown.map((p) => {
+        const name = names.get(p.memberId) ?? "Unknown";
+        return (
+          <div key={p.memberId} className={`rounded-[18px] border bg-card px-4 py-3 ${selected === p.memberId ? "border-foreground ring-1 ring-foreground" : ""}`}>
+            <button type="button" aria-pressed={selected === p.memberId} onClick={() => onSelect(p.memberId)} className="block w-full text-left outline-none focus-visible:underline">
+              <span className="flex items-center gap-2 text-sm font-semibold">
+                <PersonAvatar name={name} className="size-7" />
+                <span className="min-w-0 truncate">{name}</span>
+              </span>
+              <span className="mt-1 block font-heading text-2xl font-extrabold tabular-nums">{formatMoney(p.cents)}</span>
+            </button>
+            <p className="text-sm text-muted-foreground">
+              {p.count} {p.count === 1 ? "entry" : "entries"} ·{" "}
+              <Link href="/portal/admin/finance/owed" className="font-semibold text-link underline-offset-4 hover:underline">
+                Pay back
+              </Link>
+            </p>
+          </div>
+        );
+      })}
+      {people.length > shown.length && (
+        <Link href="/portal/admin/finance/owed" className="flex items-center rounded-[18px] border bg-card px-4 py-3 text-sm font-semibold text-link hover:underline">
+          +{people.length - shown.length} more owed
+        </Link>
+      )}
     </section>
   );
 }

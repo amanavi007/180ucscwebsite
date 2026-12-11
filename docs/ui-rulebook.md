@@ -122,6 +122,7 @@ Always a word. Four status colors plus neutral (`muted`). Sentence case, fully r
 - Name column leads: avatar, bold name, quiet second line.
 - Status chips on the right; numbers right-aligned or in a meter.
 - Clicking a row opens the panel. It does not navigate.
+- **One heavy thing per row.** Title medium weight, date quiet grey, status semibold with a dot or check carrying the colour, amount the only bold number and on the far right. Extra facts (category, vendor, project, pool) go in the side panel, not in a grey second line. The Ledger follows this.
 - **Never repeat a number in a chip.** If the amount is in its own column, the status chip says a word ("Owed to Devarsh"), not the amount. Every row has one status word in the same column; settled states (Paid, Received) are quiet green text with a check, and only things that need you (Owed, No receipt, Needs a pool) are chips. Empty cells stay empty, never "—".
 
 ### Panel beside a list

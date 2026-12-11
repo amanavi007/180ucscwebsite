@@ -1,4 +1,5 @@
 import { toCents } from "./money";
+import { isNeedsPool } from "./ledger-filter";
 import type { LedgerEntry } from "./types";
 
 export interface LedgerStatus {
@@ -19,7 +20,7 @@ const firstName = (name: string | null) => (name ? name.trim().split(/\s+/)[0] :
 export function ledgerStatus(e: LedgerEntry, owedCents: number, fronterName: string | null): LedgerStatus {
   if (e.voided_at) return { label: "Voided", tone: "muted", owed: false };
   if (e.type === "transfer") return { label: "Moved", tone: "muted", owed: false };
-  if (e.type === "income") return { label: "Received", tone: "calm", owed: false };
+  if (e.type === "income") return isNeedsPool(e) ? { label: "Needs a pool", tone: "warn", owed: false } : { label: "Received", tone: "calm", owed: false };
   if (e.type === "payback") return { label: "Paid back", tone: "calm", owed: false };
   const who = firstName(fronterName) ?? "member";
   if (e.fronted_by) {
@@ -27,6 +28,7 @@ export function ledgerStatus(e: LedgerEntry, owedCents: number, fronterName: str
       ? { label: `Owed to ${who}`, tone: "warn", owed: true }
       : { label: `Paid back to ${who}`, tone: "calm", owed: false };
   }
+  if (isNeedsPool(e)) return { label: "Needs a pool", tone: "warn", owed: false };
   return { label: "Paid", tone: "calm", owed: false };
 }
 
@@ -60,4 +62,25 @@ export function ledgerTotals(entries: LedgerEntry[], from: string | null, owedBy
   }
   t.netCents = t.receivedCents - t.spentCents;
   return t;
+}
+
+export interface OwedPerson {
+  memberId: string;
+  cents: number;
+  count: number;
+}
+
+/** What each member is still owed on expenses dated from `from` on, biggest first. */
+export function owedByPerson(entries: LedgerEntry[], from: string | null, owedByExpense: Record<string, number>): OwedPerson[] {
+  const by = new Map<string, OwedPerson>();
+  for (const e of entries) {
+    if (e.voided_at || !e.fronted_by || (from && e.date < from)) continue;
+    const owed = owedByExpense[e.id] ?? 0;
+    if (owed <= 0) continue;
+    const p = by.get(e.fronted_by) ?? { memberId: e.fronted_by, cents: 0, count: 0 };
+    p.cents += owed;
+    p.count += 1;
+    by.set(e.fronted_by, p);
+  }
+  return [...by.values()].sort((a, b) => b.cents - a.cents);
 }
