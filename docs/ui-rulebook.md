@@ -129,7 +129,7 @@ Always a word. Four status colors plus neutral (`muted`). Sentence case, fully r
 - 400 to 420px wide, on the right, white, bordered. Opens on row click and closes with its ✕ button.
 - Order: identity, facts, fields, then the "danger" block at the bottom.
 - Forms inside the panel save with an explicit button. Choices that are safe to flip (toggles) save immediately.
-- Used by: People roster (member), Scheduling (slot). The Applicants list still uses a sheet that slides over the page.
+- Used by: People roster (member), Scheduling (slot), Finance ledger (entry: who paid, details, receipt, history, void last; on a phone it fills the screen). The Applicants list still uses a sheet that slides over the page.
 
 ### Dialogs
 

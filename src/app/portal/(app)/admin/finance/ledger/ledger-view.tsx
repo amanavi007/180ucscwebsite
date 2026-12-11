@@ -322,51 +322,68 @@ export function LedgerView({
         <ListSearch value={q} onChange={setQ} placeholder="Search the ledger" className="ml-auto w-56" />
       </div>
 
-      {entries.length === 0 || items.length === 0 ? (
-        <p className="rounded-[22px] border bg-card px-6 py-10 text-center text-muted-foreground">
-          {entries.length === 0 ? "Nothing here yet. Add an entry, or import the old spreadsheet." : "Nothing matches those filters."}
-        </p>
-      ) : currentItems.length === 0 ? (
-        <p className="rounded-[22px] border bg-card px-6 py-6 text-center text-muted-foreground">Nothing in this quarter yet.</p>
-      ) : (
-        table(currentItems.slice(0, limit))
-      )}
+      <div className={opened ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_420px]" : undefined}>
+        <div className="min-w-0 space-y-6">
+        {entries.length === 0 || items.length === 0 ? (
+          <p className="rounded-[22px] border bg-card px-6 py-10 text-center text-muted-foreground">
+            {entries.length === 0 ? "Nothing here yet. Add an entry, or import the old spreadsheet." : "Nothing matches those filters."}
+          </p>
+        ) : currentItems.length === 0 ? (
+          <p className="rounded-[22px] border bg-card px-6 py-6 text-center text-muted-foreground">Nothing in this quarter yet.</p>
+        ) : (
+          table(currentItems.slice(0, limit))
+        )}
 
-      {older.length > 0 && (
-        <section className="space-y-2" aria-label="Earlier quarters">
-          <h2 className="text-sm font-semibold text-muted-foreground">Earlier quarters</h2>
-          {older.map((o) => {
-            const open = searching || openQuarters.includes(o.name);
-            return (
-              <div key={o.name} className="rounded-[22px] border bg-card">
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  className="flex w-full items-center gap-3 px-5 py-3 text-left"
-                  onClick={() => setOpenQuarters((cur) => (cur.includes(o.name) ? cur.filter((n) => n !== o.name) : [...cur, o.name]))}
-                >
-                  <ChevronRight className={`size-4 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden />
-                  <span className="font-semibold">{o.name}</span>
-                  <Badge variant="muted">Closed</Badge>
-                  <span className="ml-auto text-sm text-muted-foreground">
-                    {o.count} {o.count === 1 ? "entry" : "entries"} · net {o.netCents < 0 ? "−" : "+"}
-                    {formatMoney(Math.abs(o.netCents))}
-                  </span>
-                </button>
-                {open && <div className="border-t">{table(o.items, true)}</div>}
-              </div>
-            );
-          })}
-        </section>
-      )}
+        {older.length > 0 && (
+          <section className="space-y-2" aria-label="Earlier quarters">
+            <h2 className="text-sm font-semibold text-muted-foreground">Earlier quarters</h2>
+            {older.map((o) => {
+              const open = searching || openQuarters.includes(o.name);
+              return (
+                <div key={o.name} className="rounded-[22px] border bg-card">
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    className="flex w-full items-center gap-3 px-5 py-3 text-left"
+                    onClick={() => setOpenQuarters((cur) => (cur.includes(o.name) ? cur.filter((n) => n !== o.name) : [...cur, o.name]))}
+                  >
+                    <ChevronRight className={`size-4 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden />
+                    <span className="font-semibold">{o.name}</span>
+                    <Badge variant="muted">Closed</Badge>
+                    <span className="ml-auto text-sm text-muted-foreground">
+                      {o.count} {o.count === 1 ? "entry" : "entries"} · net {o.netCents < 0 ? "−" : "+"}
+                      {formatMoney(Math.abs(o.netCents))}
+                    </span>
+                  </button>
+                  {open && <div className="border-t">{table(o.items, true)}</div>}
+                </div>
+              );
+            })}
+          </section>
+        )}
 
-      {currentItems.length > limit && (
-        <div className="text-center">
-          <Button variant="outline" onClick={() => setLimit((l) => l + PAGE)}>
-            Show {Math.min(PAGE, currentItems.length - limit)} more
-          </Button>
+        {currentItems.length > limit && (
+          <div className="text-center">
+            <Button variant="outline" onClick={() => setLimit((l) => l + PAGE)}>
+              Show {Math.min(PAGE, currentItems.length - limit)} more
+            </Button>
+          </div>
+        )}
         </div>
-      )}
+        <EntryPanel
+          key={openId ?? "none"}
+          entry={opened}
+          personName={personName}
+          people={people.filter((p) => !p.archived)}
+          knownNames={knownNames}
+          owedCents={opened ? (owedByExpense[opened.id] ?? null) : null}
+          settled={opened ? (settledByPayback[opened.id] ?? []) : []}
+          receiptCount={opened ? (receiptCounts[opened.id] ?? 0) : 0}
+          projects={projects}
+          lockedQuarter={opened ? lockedQuarterName(opened.date, lockedQuarters) : null}
+          onClose={() => setOpenId(null)}
+        />
+      </div>
 
       <EntryDialog
         key={`${planParam ?? "new"}-${project?.id ?? "all"}`}
@@ -397,17 +414,6 @@ export function LedgerView({
         group={!openId && openGroup && openGroup.kind === "group" ? openGroup : null}
         onClose={() => setGroupKey(null)}
         onPick={setOpenId}
-      />
-      <EntryPanel
-        key={openId ?? "none"}
-        entry={opened}
-        personName={personName}
-        owedCents={opened ? (owedByExpense[opened.id] ?? null) : null}
-        settled={opened ? (settledByPayback[opened.id] ?? []) : []}
-        receiptCount={opened ? (receiptCounts[opened.id] ?? 0) : 0}
-        projects={projects}
-        lockedQuarter={opened ? lockedQuarterName(opened.date, lockedQuarters) : null}
-        onClose={() => setOpenId(null)}
       />
     </div>
   );

@@ -545,6 +545,18 @@ export async function updateEntry(id: string, patch: EntryPatch): Promise<Action
     .maybeSingle();
   if (loadError || !entry) return { error: "That entry doesn't exist." };
 
+  // Whoever holds the Unofficial money paying "out of pocket" is the club paying: same rule as when an entry is added.
+  if (patch.fronted_by) {
+    const { data: held } = await supabase
+      .from("finance_custody")
+      .select("holder_id")
+      .eq("pool", "unofficial")
+      .order("from_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (held?.[0]?.holder_id === patch.fronted_by) patch = { ...patch, fronted_by: null, pool: "unofficial" };
+  }
+
   const plan = planEntryEdit(entry, patch);
   if (!plan.ok) return { error: plan.error };
 
