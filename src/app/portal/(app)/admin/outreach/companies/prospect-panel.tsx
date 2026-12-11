@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { doNotContactAction, loadProspectDetailAction, regenerateDraftAction, resumeProspectAction, stopProspectAction } from "@/actions/outreach";
+import { doNotContactAction, loadProspectDetailAction, markRepliedAction, markReplyHandledAction, regenerateDraftAction, resumeProspectAction, stopProspectAction } from "@/actions/outreach";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { ProspectDetail, ProspectView } from "@/lib/data/outreach";
 import { eventLabel, formatWhen, replyLabel, stageChip, stepLabel } from "@/lib/outreach/view";
 
+const CLOSED = ["replied", "booked", "unsubscribed", "bounced", "invalid"];
 const FINISHED = ["replied", "booked", "unsubscribed", "bounced", "invalid", "no_response", "contacted"];
 
 /** One prospect in a panel beside the list: who they are, what we know, what was sent, what came back. */
@@ -47,6 +48,8 @@ export function ProspectPanel({
   const chip = stageChip(prospect.status);
   const stopped = prospect.status === "needs_attention" && prospect.statusReason === "Stopped by an exec.";
   const canRewrite = prospect.step === 0 && ["drafted", "needs_attention"].includes(prospect.status);
+  const canMarkReplied = !CLOSED.includes(prospect.status);
+  const canMarkHandled = prospect.status === "replied";
   const canStop = !FINISHED.includes(prospect.status) && prospect.status !== "needs_attention";
 
   function run(action: () => Promise<{ error?: string }>, done: string) {
@@ -194,6 +197,16 @@ export function ProspectPanel({
           {canRewrite && (
             <Button variant="outline" disabled={isPending} onClick={() => run(() => regenerateDraftAction(prospect.id), "A new draft will be written at the next run, or press Generate drafts.")}>
               Rewrite the draft
+            </Button>
+          )}
+          {canMarkHandled && (
+            <Button variant="outline" disabled={isPending} onClick={() => run(() => markReplyHandledAction(prospect.id), `${prospect.company} is marked as handled.`)}>
+              Mark reply as handled
+            </Button>
+          )}
+          {canMarkReplied && (
+            <Button variant="outline" disabled={isPending} onClick={() => run(() => markRepliedAction(prospect.id), `${prospect.company} is marked as replied.`)}>
+              Mark as replied
             </Button>
           )}
           {canStop && (

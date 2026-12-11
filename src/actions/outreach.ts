@@ -125,6 +125,44 @@ export async function resumeProspectAction(prospectId: string): Promise<ActionRe
   return {};
 }
 
+/** They answered somewhere we can't see (a call, a text, a different inbox): move them to Replied and stop the sequence. */
+export async function markRepliedAction(prospectId: string): Promise<ActionResult> {
+  const { profile, error } = await requireExec();
+  if (error || !profile) return { error };
+  const admin = createAdminClient();
+  await cancelScheduledMessages(admin, prospectId);
+  const { data, error: updateError } = await admin
+    .from("outreach_prospects")
+    .update({ status: "replied", status_reason: "Marked as replied by an exec.", next_action_at: null })
+    .eq("id", prospectId)
+    .not("status", "in", "(replied,booked,unsubscribed,bounced,invalid)")
+    .select("id");
+  if (updateError) return { error: "That didn't save. Try again." };
+  if (!data?.length) return { error: "This company can't be marked as replied from its current stage." };
+  await recordOutreachEvent(admin, { prospectId, kind: "replied", detail: { by: "exec" } });
+  await logAudit(profile.id, "outreach.mark_replied", prospectId);
+  revalidatePath(OUTREACH_PORTAL_PATH, "layout");
+  return {};
+}
+
+/** A reply has been dealt with: take it out of Needs you and file the company under Finished. */
+export async function markReplyHandledAction(prospectId: string): Promise<ActionResult> {
+  const { profile, error } = await requireExec();
+  if (error || !profile) return { error };
+  const admin = createAdminClient();
+  const { data, error: updateError } = await admin
+    .from("outreach_prospects")
+    .update({ status: "contacted", status_reason: "Reply handled by an exec.", next_action_at: null })
+    .eq("id", prospectId)
+    .eq("status", "replied")
+    .select("id");
+  if (updateError) return { error: "That didn't save. Try again." };
+  if (!data?.length) return { error: "This company has no open reply." };
+  await logAudit(profile.id, "outreach.reply_handled", prospectId);
+  revalidatePath(OUTREACH_PORTAL_PATH, "layout");
+  return {};
+}
+
 export async function doNotContactAction(prospectId: string): Promise<ActionResult> {
   const { profile, error } = await requireExec();
   if (error || !profile) return { error };
