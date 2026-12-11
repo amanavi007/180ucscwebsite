@@ -10,7 +10,7 @@ import { groupEntries, type LedgerItem, type QuarterSpan } from "@/lib/finance/l
 import { formatDateParts } from "@/lib/date";
 import { formatMoney, toCents } from "@/lib/finance/money";
 import { filterEntries } from "@/lib/finance/ledger-filter";
-import { ledgerStatus, ledgerTotals, missingReceipt, owedByPerson } from "@/lib/finance/ledger-status";
+import { ledgerStatus, missingReceipt } from "@/lib/finance/ledger-status";
 import { projectSummary } from "@/lib/finance/planned";
 import { projectCsvRows, projectSummaryText } from "@/lib/finance/project-report";
 import { downloadCsv, toCsv } from "@/lib/csv";
@@ -25,8 +25,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FilterChip } from "@/components/filter-chip";
 import { ListSearch } from "@/components/list-search";
 import { PageHeader } from "@/components/page-header";
-import { PersonAvatar } from "@/components/person-avatar";
-import Link from "next/link";
 import { useUrlParam } from "@/components/url-tabs";
 import type { PlannedItem } from "@/lib/finance/planned";
 import { lockedQuarterName, type QuarterClose } from "@/lib/finance/close";
@@ -37,6 +35,7 @@ import { ImportDialog } from "./import-dialog";
 import { ProjectEntriesDialog } from "./project-entries-dialog";
 import { VenmoImportDialog } from "./venmo-import-dialog";
 import { ProjectDialog } from "../project-dialog";
+import { RulesPanel } from "../rules-panel";
 
 const PAGE = 100;
 
@@ -70,6 +69,8 @@ export function LedgerView({
   configs,
   collections,
   collectionItems,
+  rules,
+  topSlot,
 }: {
   entries: LedgerEntry[];
   quarters: QuarterSpan[];
@@ -89,6 +90,10 @@ export function LedgerView({
   configs: PoolConfig[];
   collections: { id: string; name: string; closed: boolean }[];
   collectionItems: CollectionItem[];
+  /** The SOMeCA rules text the Spent form checks against. */
+  rules: string;
+  /** Pool balances and the "Needs you" row, drawn by the page under the title. */
+  topSlot?: React.ReactNode;
 }) {
   const [poolParam, setPoolParam] = useUrlParam("pool");
   const [legacyFilter] = useUrlParam("filter");
@@ -102,8 +107,9 @@ export function LedgerView({
   const [fillingProject, setFillingProject] = useState(false);
   const [q, setQ] = useState("");
   const [showVoided, setShowVoided] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<"all" | "no-receipt">("all");
-  const [owedTo, setOwedTo] = useState<string | null>(null);
+  const [receiptsParam, setReceiptsParam] = useUrlParam("receipts");
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const noReceiptOnly = receiptsParam === "missing";
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [groupKey, setGroupKey] = useState<string | null>(null);
@@ -120,17 +126,14 @@ export function LedgerView({
   const personName = (id: string | null) => (id ? (names.get(id) ?? "Unknown") : null);
   const rows = useMemo(() => {
     const base = filterEntries(entries, { pool, type, q, showVoided, project: project?.id ?? "all" });
-    if (owedTo) return base.filter((e) => e.fronted_by === owedTo && (owedByExpense[e.id] ?? 0) > 0);
-    if (statusFilter === "no-receipt") return base.filter((e) => missingReceipt(e, receiptCounts[e.id] ?? 0));
+    if (noReceiptOnly) return base.filter((e) => missingReceipt(e, receiptCounts[e.id] ?? 0));
     return base;
-  }, [entries, pool, type, q, showVoided, project, statusFilter, owedTo, owedByExpense, receiptCounts]);
-  const owedPeople = useMemo(() => owedByPerson(entries, currentQuarterStart, owedByExpense), [entries, currentQuarterStart, owedByExpense]);
-  const totals = useMemo(() => ledgerTotals(entries, currentQuarterStart, owedByExpense, receiptCounts), [entries, currentQuarterStart, owedByExpense, receiptCounts]);
+  }, [entries, pool, type, q, showVoided, project, noReceiptOnly, receiptCounts]);
   const items = useMemo(() => groupEntries(rows, quarters), [rows, quarters]);
   const { current: currentItems, older } = useMemo(() => splitByQuarter(items, quarters, currentQuarterStart), [items, quarters, currentQuarterStart]);
   const [openQuarters, setOpenQuarters] = useState<string[]>([]);
   // A search or filter should find older entries too, so those sections open themselves.
-  const searching = q.trim() !== "" || pool !== "all" || type !== "all" || !!project || statusFilter !== "all" || owedTo !== null;
+  const searching = q.trim() !== "" || pool !== "all" || type !== "all" || !!project || noReceiptOnly;
   const openGroup = items.find((i) => i.kind === "group" && i.key === groupKey);
   const opened = entries.find((e) => e.id === openId) ?? null;
   const uncategorized = useMemo(
@@ -235,12 +238,15 @@ export function LedgerView({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => setVenmoOpen(true)}>Import Venmo</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setImportOpen(true)}>Import from sheet</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setRulesOpen(true)}>SOMeCA rules</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <Button size="lg" onClick={() => setNewParam("1")}>Add entry</Button>
           </>
         }
       />
+
+      {topSlot}
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Project">
         <FilterChip selected={!project} onClick={() => setProjectParam(null)}>
@@ -277,8 +283,14 @@ export function LedgerView({
         />
       )}
 
-      <QuarterStrip totals={totals} status={statusFilter} onStatus={setStatusFilter} />
-      {owedPeople.length > 0 && <OwedCards people={owedPeople} names={names} selected={owedTo} onSelect={(id) => setOwedTo((cur) => (cur === id ? null : id))} />}
+      {noReceiptOnly && (
+        <p className="flex flex-wrap items-center gap-3 rounded-[18px] bg-accent px-4 py-2.5 text-sm text-accent-foreground">
+          Showing only expenses with no receipt.
+          <button type="button" onClick={() => setReceiptsParam(null)} className="font-semibold underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Show everything
+          </button>
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         {TYPE_FILTERS.map((f) => (
@@ -391,6 +403,7 @@ export function LedgerView({
         collections={collections}
         collectionItems={collectionItems}
       />
+      <RulesPanel rules={rules} open={rulesOpen} onOpenChange={setRulesOpen} />
       <ProjectDialog open={addingProject} onOpenChange={setAddingProject} />
       <ProjectEntriesDialog open={fillingProject} onOpenChange={setFillingProject} project={project} entries={entries} />
       <GroupPanel
@@ -513,83 +526,5 @@ function StatusText({ label, tone, noReceipt }: { label: string; tone: "calm" | 
       )}
       {noReceipt && <span className="font-medium text-muted-foreground">· No receipt</span>}
     </span>
-  );
-}
-
-/** This quarter at a glance. Missing a receipt narrows the list below when clicked. */
-function QuarterStrip({
-  totals,
-  status,
-  onStatus,
-}: {
-  totals: ReturnType<typeof ledgerTotals>;
-  status: "all" | "no-receipt";
-  onStatus: (s: "all" | "no-receipt") => void;
-}) {
-  const net = `${totals.netCents < 0 ? "−" : "+"}${formatMoney(Math.abs(totals.netCents))}`;
-  return (
-    <section aria-label="This quarter" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <div className="rounded-[18px] bg-sidebar px-4 py-3 text-sidebar-primary">
-        <span className="block font-heading text-2xl font-extrabold tabular-nums">{net}</span>
-        <span className="block text-sm text-sidebar-foreground">Net this quarter</span>
-      </div>
-      <div className="rounded-[18px] border bg-card px-4 py-3">
-        <span className="block font-heading text-2xl font-extrabold tabular-nums">{formatMoney(totals.receivedCents)}</span>
-        <span className="block text-sm text-muted-foreground">Received</span>
-      </div>
-      <button
-        type="button"
-        aria-pressed={status === "no-receipt"}
-        onClick={() => onStatus(status === "no-receipt" ? "all" : "no-receipt")}
-        className={`rounded-[18px] bg-status-bad px-4 py-3 text-left text-status-bad-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring ${status === "no-receipt" ? "ring-2 ring-foreground" : ""}`}
-      >
-        <span className="block font-heading text-2xl font-extrabold tabular-nums">{totals.noReceiptCount}</span>
-        <span className="block text-sm">Missing a receipt</span>
-      </button>
-    </section>
-  );
-}
-
-/** Who the club still owes this quarter. Click a person to see just their entries; Pay back goes to the Owed page. */
-function OwedCards({
-  people,
-  names,
-  selected,
-  onSelect,
-}: {
-  people: ReturnType<typeof owedByPerson>;
-  names: Map<string, string>;
-  selected: string | null;
-  onSelect: (id: string) => void;
-}) {
-  const shown = people.slice(0, 4);
-  return (
-    <section aria-label="Who is owed" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {shown.map((p) => {
-        const name = names.get(p.memberId) ?? "Unknown";
-        return (
-          <div key={p.memberId} className={`rounded-[18px] border bg-card px-4 py-3 ${selected === p.memberId ? "border-foreground ring-1 ring-foreground" : ""}`}>
-            <button type="button" aria-pressed={selected === p.memberId} onClick={() => onSelect(p.memberId)} className="block w-full text-left outline-none focus-visible:underline">
-              <span className="flex items-center gap-2 text-sm font-semibold">
-                <PersonAvatar name={name} className="size-7" />
-                <span className="min-w-0 truncate">{name}</span>
-              </span>
-              <span className="mt-1 block font-heading text-2xl font-extrabold tabular-nums">{formatMoney(p.cents)}</span>
-            </button>
-            <p className="text-sm text-muted-foreground">
-              {p.count} {p.count === 1 ? "entry" : "entries"} ·{" "}
-              <Link href="/portal/admin/finance/owed" className="font-semibold text-link underline-offset-4 hover:underline">
-                Pay back
-              </Link>
-            </p>
-          </div>
-        );
-      })}
-      {people.length > shown.length && (
-        <Link href="/portal/admin/finance/owed" className="flex items-center rounded-[18px] border bg-card px-4 py-3 text-sm font-semibold text-link hover:underline">
-          +{people.length - shown.length} more owed
-        </Link>
-      )}
-    </section>
   );
 }

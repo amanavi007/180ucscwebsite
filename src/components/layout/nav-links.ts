@@ -135,7 +135,7 @@ export const ADMIN_PLACES: { key: AdminGroup; label: string; href: string; icon:
   { key: "admin-recruiting", label: "Recruiting", href: "/portal/admin/applicants", icon: UserSearch, hint: "Applicants and scoring", section: "Grow" },
   { key: "admin-scheduling", label: "Scheduling", href: "/portal/admin/scheduling", icon: CalendarDays, hint: "Interviews and calls", section: "Grow" },
   { key: "admin-outreach", label: "Outreach", href: "/portal/admin/outreach", icon: Send, hint: "Replies and companies", section: "Grow" },
-  { key: "admin-finance", label: "Finance", href: "/portal/admin/finance", icon: Wallet, hint: "Ledger, owed, reports", section: "Money" },
+  { key: "admin-finance", label: "Finance", href: "/portal/admin/finance/ledger", icon: Wallet, hint: "Ledger, owed, reports", section: "Money" },
   { key: "admin-setup", label: "Setup", href: "/portal/admin/quarters", icon: SlidersHorizontal, hint: "Quarters, rubrics, settings", section: "Set up" },
 ];
 
@@ -212,21 +212,12 @@ export const ADMIN_NAV_LINKS: NavLink[] = [
     group: "admin-outreach",
   },
   {
-    href: "/portal/admin/finance",
-    label: "Finance",
-    viewLabel: "Overview",
-    icon: Wallet,
-    execOnly: true,
-    keywords: "money funds balance unofficial official someca venmo zelle holder handoff custody owed treasurer",
-    group: "admin-finance",
-  },
-  {
     href: "/portal/admin/finance/ledger",
     label: "Finance Ledger",
     viewLabel: "Ledger",
     icon: ArrowLeftRight,
     execOnly: true,
-    keywords: "money expenses income transactions spending fundraiser donation jacket import spreadsheet sheet transfer void planned budget upcoming future tentative forecast",
+    keywords: "money funds balance unofficial official someca venmo zelle holder handoff custody treasurer expenses income transactions spending fundraiser donation jacket import spreadsheet sheet transfer void planned budget upcoming future tentative forecast",
     group: "admin-finance",
   },
   {

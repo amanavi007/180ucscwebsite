@@ -101,7 +101,7 @@ export function buildTodo(input: TodoInput): TodoItem[] {
 
   const noReceipt = entries.filter((e) => e.type === "expense" && !e.voided_at && !e.is_history && !input.receiptCounts[e.id]).length;
   if (noReceipt > 0) {
-    out.push({ key: "receipts", title: `${plural(noReceipt, "expense")} ${noReceipt === 1 ? "has" : "have"} no receipt`, detail: "Open one and add the photo.", href: `${BASE}/ledger?type=expense`, tone: "info", action: "Add receipts" });
+    out.push({ key: "receipts", title: `${plural(noReceipt, "expense")} ${noReceipt === 1 ? "has" : "have"} no receipt`, detail: "Open one and add the photo.", href: `${BASE}/ledger?receipts=missing`, tone: "info", action: "Add receipts" });
   }
 
   const soon = input.planned.filter((p) => p.status === "planned" && p.target_date && p.target_date <= addDays(today, SOON_DAYS)).length;

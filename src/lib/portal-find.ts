@@ -33,7 +33,7 @@ export const PORTAL_ACTIONS: PortalAction[] = [
   { label: "Plan a future expense", where: "Finance › Ledger", href: "/portal/admin/finance/ledger#planned", keywords: "budget upcoming tentative forecast spend later", execOnly: true },
   { label: "Check the books match the bank", where: "Finance › Reports", href: "/portal/admin/finance/reports", keywords: "reconcile monthly check sign off balance", execOnly: true },
   { label: "Close the quarter's books", where: "Finance › Reports", href: "/portal/admin/finance/reports", keywords: "lock quarter close checklist", execOnly: true },
-  { label: "Hand money to someone", where: "Finance › Overview", href: "/portal/admin/finance", keywords: "handoff custody holder transfer cash", execOnly: true },
+  { label: "Hand money to someone", where: "Finance › Ledger", href: "/portal/admin/finance/ledger", keywords: "handoff custody holder transfer cash", execOnly: true },
   // Recruiting
   { label: "Import applications", where: "Recruiting › Applicants", href: "/portal/admin/applicants", keywords: "upload csv form responses applicants spreadsheet", execOnly: true },
   { label: "Score an applicant", where: "Recruiting › Score applicants", href: "/portal/admin/applicants?tab=queue", keywords: "review resume interview rubric rate", execOnly: true },

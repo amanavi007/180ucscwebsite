@@ -8,8 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Textarea } from "@/components/ui/textarea";
 
 /** The SOMeCA rules the AI check reads. Edit them when SOMeCA changes its policy; nothing in the code needs to change. */
-export function RulesPanel({ rules }: { rules: string }) {
-  const [open, setOpen] = useState(false);
+export function RulesPanel({ rules, open, onOpenChange: setOpen }: { rules: string; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [text, setText] = useState(rules);
   const [pending, startTransition] = useTransition();
 
@@ -26,9 +25,6 @@ export function RulesPanel({ rules }: { rules: string }) {
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        SOMeCA rules
-      </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="sm:max-w-xl">
           <SheetHeader>
