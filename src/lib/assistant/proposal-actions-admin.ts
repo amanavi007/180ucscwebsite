@@ -141,6 +141,8 @@ export const adminSchemas = {
     pool: z.enum(["unofficial", "official"]).nullable().optional(),
     paidById: id.nullable().optional(),
     paidByName: label.nullable().optional(),
+    projectId: id.nullable().optional(),
+    projectName: label.nullable().optional(),
   }),
   ledgerEntries: z.object({
     entries: z
@@ -156,6 +158,8 @@ export const adminSchemas = {
           pool: z.enum(["unofficial", "official"]).nullable().optional(),
           paidById: id.nullable().optional(),
           paidByName: label.nullable().optional(),
+          projectId: id.nullable().optional(),
+          projectName: label.nullable().optional(),
         }),
       )
       .min(1)
@@ -218,7 +222,7 @@ export const ADMIN_ACTIONS: Record<string, ProposalAction<any>> = {
           (e) =>
             `${e.date} · ${e.type === "income" ? "Received" : "Spent"} $${e.amount.toFixed(2)} · ${e.description}${e.who ? ` (${e.who})` : ""}${
               e.paidByName ? ` · ${e.paidByName} paid, owed back` : ` · ${e.pool === "official" ? "Official" : "Unofficial"}`
-            }`,
+            }${e.projectName ? ` · Project: ${e.projectName}` : ""}`,
         ),
       ].join("\n"),
     warning: "All of them are saved together. Check the pool and amounts; an entry's amount can't be edited later, only voided.",
@@ -228,7 +232,7 @@ export const ADMIN_ACTIONS: Record<string, ProposalAction<any>> = {
     preview: (a) =>
       `Log from receipt: ${a.date} · Spent $${a.amount.toFixed(2)} · ${a.description}${a.who && !a.description.toLowerCase().includes(a.who.toLowerCase()) ? ` · ${a.who}` : ""}${
         a.paidByName ? ` · ${a.paidByName} paid, owed back` : ` · ${a.pool === "official" ? "Official" : "Unofficial"}`
-      } · receipt attached`,
+      }${a.projectName ? ` · Project: ${a.projectName}` : ""} · receipt attached`,
     warning: "Check the amount against the receipt. It can't be edited later, only voided.",
     editable: ["date", "description"],
   }),

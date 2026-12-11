@@ -26,6 +26,7 @@ const base: DataAccess = {
   attendanceByMember: async () => [],
   myAttendance: async () => ({ rate: null, unexcused: 0, tardy: 0, excused: 0, totalSessions: 0 }),
   quarterProjects: async () => [],
+  financeProjects: async () => [],
   directory: async () => [],
   tasks: async () => [],
   projectDetail: async () => ({ id: "p1", client_name: "Acme", status: "issue_tree", health: "on_track", deadline: null, pm: "Pat", sc: null, members: [] }),

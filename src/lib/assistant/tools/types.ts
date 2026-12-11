@@ -138,6 +138,8 @@ export interface DataAccess {
   attendanceByMember(quarterId: string): Promise<MemberAttendance[]>;
   myAttendance(userId: string, quarterId: string): Promise<OwnAttendance>;
   quarterProjects(quarterId: string): Promise<QuarterProjectRow[]>;
+  /** The finance ledger's projects (clients, fundraisers, events) that entries can be filed under. */
+  financeProjects(): Promise<{ id: string; name: string; closed: boolean }[]>;
   directory(quarterId: string): Promise<DirectoryEntry[]>;
   /** Every task the caller can see in the quarter (RLS scopes it), optionally narrowed. */
   tasks(quarterId: string, filters: { projectId?: string; assigneeId?: string; status?: string }): Promise<TeamTaskRow[]>;

@@ -26,6 +26,7 @@ import { getPlansForQuarter } from "@/lib/data/team-builder";
 import { getAttendanceHistory, getTeamAttendanceStatus } from "@/lib/data/attendance";
 import { roleLabel } from "@/lib/auth/roles";
 import { pmNames } from "@/lib/project-leads";
+import { createClient } from "@/lib/supabase/server";
 import type { DataAccess } from "./types";
 
 export function realDataAccess(): DataAccess {
@@ -137,6 +138,11 @@ export function realDataAccess(): DataAccess {
         excused: a.excusedCount,
         totalSessions: a.totalSessions,
       };
+    },
+    financeProjects: async () => {
+      const supabase = await createClient();
+      const { data } = await supabase.from("finance_projects").select("id, name, closed").order("created_at", { ascending: false });
+      return data ?? [];
     },
     quarterProjects: async (quarterId) =>
       (await getProjects(quarterId)).map((p) => ({

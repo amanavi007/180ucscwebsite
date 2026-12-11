@@ -89,6 +89,7 @@ export function registerAdminExecutors() {
           method: e.method ?? null,
           pool: e.pool ?? null,
           paid_by_id: e.paidById ?? null,
+          project_id: e.projectId ?? null,
         })),
         "assistant",
       ),
@@ -108,6 +109,7 @@ export function registerAdminExecutors() {
         method: null,
         category: a.category ?? null,
         description: a.description,
+        project_id: a.projectId ?? null,
         receipts: [a.receipt],
       }),
     );
@@ -210,6 +212,7 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
         size_bytes: z.number().int().positive().optional().describe("The size from the marker"),
         paid_by: z.string().optional().describe("Member name who paid out of pocket"),
         pool: z.enum(["unofficial", "official"]).optional(),
+        project: z.string().optional().describe("Name of the finance project (client, fundraiser or event) this belongs to, only if the user says so"),
         description: z.string().optional().describe("Override the description only if the user gave one"),
         amount: z.number().positive().optional().describe("Only if the user states the amount or the receipt is unreadable"),
         photo_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("The trailing date from the marker, if it has one"),
@@ -232,6 +235,14 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
           paidById = p.item.id;
           paidByName = p.item.name;
         }
+        let projectId: string | null = null;
+        let projectName: string | null = null;
+        if (a.project) {
+          const p = pick(a.project, await data.financeProjects(), (x) => x.name, "finance project");
+          if (!p.ok) return refused(p.reason);
+          projectId = p.item.id;
+          projectName = p.item.name;
+        }
         const ext = a.path.split(".").pop();
         return propose("add_receipt_entry", {
           receipt: {
@@ -248,11 +259,13 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
           pool: a.pool ?? null,
           paidById,
           paidByName,
+          projectId,
+          projectName,
         });
       },
     }),
     propose_ledger_entries: tool({
-      description: `Propose adding finance ledger entries from text the user pasted or typed (receipts, Venmo/Zelle messages, a list of purchases). Split the text into one entry per payment. type: income = the club received money, expense = the club or a member spent it. date as YYYY-MM-DD (omit if not stated; today is used). who = the other person or business. paid_by = a member's name only when they paid out of pocket and are owed back. pool defaults to unofficial (Venmo/Zelle money); use official only if the text says SOMeCA/school account. Never invent amounts: leave an entry out and say so if its amount is unclear. Up to 40 per call. Exec only.${note}`,
+      description: `Propose adding finance ledger entries from text the user pasted or typed (receipts, Venmo/Zelle messages, a list of purchases). Split the text into one entry per payment. type: income = the club received money, expense = the club or a member spent it. date as YYYY-MM-DD (omit if not stated; today is used). who = the other person or business. paid_by = a member's name only when they paid out of pocket and are owed back. pool defaults to unofficial (Venmo/Zelle money); use official only if the text says SOMeCA/school account. Never invent amounts: leave an entry out and say so if its amount is unclear. If the text says which project, event or client the money belongs to (for example "for Ditto", or a Project column), set project on every entry it applies to; the name must match a project on the Finance page. Up to 40 per call. Exec only.${note}`,
       inputSchema: z.object({
         entries: z
           .array(
@@ -266,6 +279,7 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
               method: z.enum(["venmo", "zelle", "cash", "other"]).optional(),
               pool: z.enum(["unofficial", "official"]).optional(),
               paid_by: z.string().optional().describe("Member name who paid out of pocket"),
+              project: z.string().optional().describe("Name of the finance project (client, fundraiser or event) this belongs to, e.g. 'Ditto'"),
             }),
           )
           .min(1)
@@ -275,8 +289,17 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
         const q = await quarter();
         const people = q ? await data.directory(q.id) : [];
         const today = getOrgTodayDateString();
+        const projects = entries.some((e) => e.project) ? await data.financeProjects() : [];
         const rows = [];
         for (const e of entries) {
+          let projectId: string | null = null;
+          let projectName: string | null = null;
+          if (e.project) {
+            const p = pick(e.project, projects, (x) => x.name, "finance project");
+            if (!p.ok) return refused(p.reason);
+            projectId = p.item.id;
+            projectName = p.item.name;
+          }
           let paidById: string | null = null;
           let paidByName: string | null = null;
           if (e.paid_by) {
@@ -296,6 +319,8 @@ export function buildAdminWriteTools(actor: Actor, deps: ToolDeps, propose: Prop
             pool: e.pool ?? null,
             paidById,
             paidByName,
+            projectId,
+            projectName,
           });
         }
         return propose("add_ledger_entries", { entries: rows });

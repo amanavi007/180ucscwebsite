@@ -40,6 +40,10 @@ import type { DataAccess, ToolDeps } from "./types";
 
 const data = {
   activeQuarter: async () => ({ id: "q1", name: "Fall" }),
+  financeProjects: async () => [
+    { id: "f1", name: "Ditto", closed: false },
+    { id: "f2", name: "Jacket Sale", closed: false },
+  ],
   quarterProjects: async () => [
     { id: "p1", client_name: "Acme Corp", status: "x", health: "on_track", deadline: null, pm: null, sc: null },
     { id: "p2", client_name: "Beta Labs", status: "x", health: "on_track", deadline: null, pm: null, sc: null },
@@ -235,6 +239,25 @@ describe("admin tools", () => {
     await approveProposal(store, { id: "u1", role: "president" }, r.proposalId as string, new Date());
     expect(calls[0][0]).toBe("addLedgerEntries");
     expect((calls[0][1] as unknown[])[1]).toBe("assistant");
+  });
+  it("files pasted entries under the finance project the user names", async () => {
+    const { tools, inserted } = setup("president");
+    const r = await tools.propose_ledger_entries.execute({
+      entries: [
+        { type: "expense", amount: 32.76, description: "Pizza pies", paid_by: "priya", project: "ditto" },
+        { type: "expense", amount: 10, description: "Tape" },
+      ],
+    });
+    expect(r.status).toBe("awaiting_user_approval");
+    const rows = (inserted[0].args as { entries: Record<string, unknown>[] }).entries;
+    expect(rows[0]).toMatchObject({ projectId: "f1", projectName: "Ditto" });
+    expect(rows[1]).toMatchObject({ projectId: null });
+    expect(inserted[0].preview).toContain("Project: Ditto");
+  });
+  it("refuses an unknown finance project instead of dropping it", async () => {
+    const { tools } = setup("president");
+    const r = await tools.propose_ledger_entries.execute({ entries: [{ type: "expense", amount: 5, description: "Tape", project: "Nope" }] });
+    expect(r).toMatchObject({ status: "refused" });
   });
   it("refuses a pasted entry whose payer is ambiguous instead of guessing", async () => {
     const { tools } = setup("president");

@@ -992,6 +992,8 @@ export interface LedgerRowInput {
   pool?: Pool | null;
   /** A member who paid out of pocket and is owed back (an expense only). */
   paid_by_id?: string | null;
+  /** The finance project (a client, fundraiser or event) this belongs to, for the per-project totals. */
+  project_id?: string | null;
 }
 
 const MAX_BULK_ENTRIES = 40;
@@ -1044,6 +1046,7 @@ export async function addLedgerEntries(rows: LedgerRowInput[], via = "bulk add")
       method: (v.method as PayMethod | null) || null,
       category: v.category || guessCategory(`${v.description} ${v.counterparty_name ?? ""}`) || null,
       description: v.description.trim().slice(0, 200),
+      project_id: row.project_id || null,
     });
   }
 
