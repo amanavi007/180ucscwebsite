@@ -29,4 +29,13 @@ describe("planEntryEdit", () => {
   it("lets the pool go back to Not sure", () => {
     expect(planEntryEdit(entry({ pool: "official" }), { pool: null })).toMatchObject({ ok: true, changes: { pool: null } });
   });
+  it("changes who paid: a member means no pool, the club needs a pool", () => {
+    expect(planEntryEdit(entry({ pool: "unofficial" }), { fronted_by: "m1" })).toMatchObject({ ok: true, changes: { fronted_by: "m1", pool: null } });
+    expect(planEntryEdit(entry({ pool: null, fronted_by: "m1" }), { fronted_by: null })).toMatchObject({ ok: true, changes: { fronted_by: null, pool: "unofficial" } });
+    expect(planEntryEdit(entry({ pool: null, fronted_by: "m1" }), { fronted_by: null, pool: "official" })).toMatchObject({ ok: true, changes: { fronted_by: null, pool: "official" } });
+  });
+  it("only lets an expense change who paid, and ignores a payer that is the same", () => {
+    expect(planEntryEdit(entry({ type: "income" }), { fronted_by: "m1" })).toMatchObject({ ok: false });
+    expect(planEntryEdit(entry({ pool: null, fronted_by: "m1" }), { fronted_by: "m1" })).toEqual({ ok: false, error: "Nothing changed." });
+  });
 });

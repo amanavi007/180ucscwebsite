@@ -1,6 +1,6 @@
 import { FINANCE_CATEGORIES, POOL_LABELS, type LedgerEntry, type PayMethod, type Pool } from "./types";
 
-/** The fields of a ledger entry that can be fixed after the fact. Amount, type and who paid cannot: void the entry and enter it again. */
+/** The fields of a ledger entry that can be fixed after the fact. Amount and type cannot: void the entry and enter it again. */
 export interface EntryPatch {
   date?: string;
   description?: string;
@@ -8,6 +8,8 @@ export interface EntryPatch {
   category?: string | null;
   method?: PayMethod | null;
   pool?: Pool | null;
+  /** Who paid, expenses only: a member id (out of pocket), or null when the club paid (send `pool` with it). */
+  fronted_by?: string | null;
 }
 
 const METHODS = ["venmo", "zelle", "cash", "other"];
@@ -62,7 +64,22 @@ export function planEntryEdit(
       notes.push("method");
     }
   }
-  if (patch.pool !== undefined && patch.pool !== entry.pool) {
+  const payerChange = patch.fronted_by !== undefined && (patch.fronted_by || null) !== entry.fronted_by;
+  if (payerChange) {
+    if (entry.type !== "expense") return fail("Only an expense has someone who paid.");
+    const next = patch.fronted_by || null;
+    changes.fronted_by = next;
+    if (next) {
+      changes.pool = null;
+      notes.push("paid by a member");
+    } else {
+      const pool = patch.pool ?? "unofficial";
+      if (pool !== "unofficial" && pool !== "official") return fail("Pick which pool paid.");
+      changes.pool = pool;
+      notes.push(`paid by the club (${poolLabel(pool)})`);
+    }
+  }
+  if (!payerChange && patch.pool !== undefined && patch.pool !== entry.pool) {
     if (entry.type === "transfer") return fail("A transfer's pools can't be changed. Void it and enter it again.");
     if (entry.fronted_by) return fail("An out-of-pocket expense gets its pool when it is paid back.");
     if (patch.pool !== null && patch.pool !== "unofficial" && patch.pool !== "official") return fail("Pick a pool.");
