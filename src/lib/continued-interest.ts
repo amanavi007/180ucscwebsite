@@ -1,4 +1,6 @@
 import { parseCsvText } from "@/lib/csv-parse";
+import { compareByRole, isExec } from "@/lib/auth/roles";
+import type { UserRole } from "@/lib/supabase/database.types";
 
 export type SheetAnswer = "yes" | "no" | "other";
 
@@ -70,4 +72,106 @@ export function parseContinuedSheet(text: string): { responses: SheetResponse[];
     });
   });
   return { responses, errors };
+}
+
+export interface ReviewMember {
+  id: string;
+  name: string;
+  role: UserRole;
+}
+
+export type ReviewReason = "said-no" | "no-response" | "exec" | "no-response-lead" | "unclear-answer" | "shared-name";
+
+export interface ReviewRow {
+  member: ReviewMember;
+  response: SheetResponse | null;
+  reason: ReviewReason | null;
+}
+
+export interface Review {
+  continuing: ReviewRow[];
+  notContinuing: ReviewRow[];
+  needsLook: ReviewRow[];
+  /** Latest responses in the round whose name matches no active member. */
+  unmatched: SheetResponse[];
+}
+
+const LEAD_ROLES: UserRole[] = ["project_manager", "senior_consultant"];
+
+function formatDate(d: Date): string {
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+function later(a: SheetResponse, b: SheetResponse): SheetResponse {
+  return b.at.getTime() >= a.at.getTime() ? b : a;
+}
+
+/**
+ * Sorts every active member by their answer in the current round. Only responses on or after `since` count,
+ * the latest per name wins, and the sheet's emails are never used. `assignments` maps a response key to the
+ * member an exec chose for a name that matched nobody.
+ */
+export function buildReview(
+  members: ReviewMember[],
+  responses: SheetResponse[],
+  opts: { since: Date; assignments?: Record<string, string> },
+): Review | { error: string } {
+  const inRound = responses.filter((r) => r.at.getTime() >= opts.since.getTime());
+  if (inRound.length === 0) {
+    return { error: `No responses on or after ${formatDate(opts.since)}. Check the date, or that you pasted the right sheet.` };
+  }
+
+  const latestByName = new Map<string, SheetResponse>();
+  for (const r of inRound) {
+    const k = normalizeName(r.name);
+    const prev = latestByName.get(k);
+    latestByName.set(k, prev ? later(prev, r) : r);
+  }
+
+  const memberCountByName = new Map<string, number>();
+  for (const m of members) {
+    const k = normalizeName(m.name);
+    memberCountByName.set(k, (memberCountByName.get(k) ?? 0) + 1);
+  }
+
+  const assignedTo = new Map<string, SheetResponse>(); // member id -> latest response an exec assigned to them
+  const claimed = new Set<string>(); // response keys that found a member
+  for (const r of latestByName.values()) {
+    const memberId = opts.assignments?.[r.key];
+    if (!memberId || !members.some((m) => m.id === memberId)) continue;
+    const prev = assignedTo.get(memberId);
+    assignedTo.set(memberId, prev ? later(prev, r) : r);
+    claimed.add(r.key);
+  }
+
+  const review: Review = { continuing: [], notContinuing: [], needsLook: [], unmatched: [] };
+  for (const m of members) {
+    const k = normalizeName(m.name);
+    if ((memberCountByName.get(k) ?? 0) > 1) {
+      const shared = latestByName.get(k);
+      if (shared) claimed.add(shared.key);
+      review.needsLook.push({ member: m, response: null, reason: "shared-name" });
+      continue;
+    }
+    const byName = latestByName.get(k) ?? null;
+    if (byName) claimed.add(byName.key);
+    const assigned = assignedTo.get(m.id) ?? null;
+    const r = byName && assigned ? later(byName, assigned) : (byName ?? assigned);
+
+    if (isExec(m.role)) {
+      (r?.answer === "yes" ? review.continuing : review.needsLook).push({ member: m, response: r, reason: r?.answer === "yes" ? null : "exec" });
+    } else if (!r) {
+      if (LEAD_ROLES.includes(m.role)) review.needsLook.push({ member: m, response: null, reason: "no-response-lead" });
+      else review.notContinuing.push({ member: m, response: null, reason: "no-response" });
+    } else if (r.answer === "yes") review.continuing.push({ member: m, response: r, reason: null });
+    else if (r.answer === "no") review.notContinuing.push({ member: m, response: r, reason: "said-no" });
+    else review.needsLook.push({ member: m, response: r, reason: "unclear-answer" });
+  }
+
+  review.unmatched = [...latestByName.values()].filter((r) => !claimed.has(r.key));
+  const byRole = (a: ReviewRow, b: ReviewRow) => compareByRole(a.member, b.member);
+  review.continuing.sort(byRole);
+  review.notContinuing.sort(byRole);
+  review.needsLook.sort(byRole);
+  return review;
 }
