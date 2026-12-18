@@ -7,7 +7,7 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/page-header";
 import { FilterChip } from "@/components/filter-chip";
 import { UrlTabs } from "@/components/url-tabs";
-import { ROLE_LABELS, compareByRole, isExec } from "@/lib/auth/roles";
+import { ROLE_LABELS, compareByRole, isExec, quarterRole } from "@/lib/auth/roles";
 import { ListSearch } from "@/components/list-search";
 import { useFilteredList } from "@/lib/use-filtered-list";
 import { cn } from "@/lib/utils";
@@ -57,7 +57,8 @@ function SortableHead({
 }
 
 export function MembersPanel({
-  members,
+  members: allMembers,
+  leads,
   archivedMembers,
   defaultPassword,
   action,
@@ -67,6 +68,8 @@ export function MembersPanel({
   photos,
 }: {
   members: Member[];
+  /** Who led a team in the quarter being viewed (user id -> "pm" | "sc"). */
+  leads: Record<string, "pm" | "sc">;
   archivedMembers: ArchivedMember[];
   defaultPassword: string;
   action: MembersAction | null;
@@ -79,6 +82,9 @@ export function MembersPanel({
   const [sortKey, setSortKey] = useState<MemberSortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // The table, filters and sort show each person's role in the quarter picked above; the panel and review keep the real one.
+  const members = useMemo(() => allMembers.map((m) => ({ ...m, role: quarterRole(m.role, leads[m.id]) })), [allMembers, leads]);
 
   const { query, setQuery, filtered: searchedMembers } = useFilteredList<Member>(members, ["name", "email"]);
 
@@ -107,7 +113,7 @@ export function MembersPanel({
     }
   }
 
-  const selectedMember = members.find((m) => m.id === selectedId) ?? null;
+  const selectedMember = allMembers.find((m) => m.id === selectedId) ?? null;
 
   const visibleMembers = useMemo(() => {
     const copy = [...roleFiltered];
@@ -222,7 +228,7 @@ export function MembersPanel({
         </TabsContent>
 
         <TabsContent value="continuing">
-          <ContinuingReview members={members} />
+          <ContinuingReview members={allMembers} />
         </TabsContent>
       </UrlTabs>
     </div>

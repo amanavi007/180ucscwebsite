@@ -4,6 +4,7 @@ import { getAttendanceAlertThreshold, getDefaultBulkPassword } from "@/lib/data/
 import { getApprovedPhotoUrls } from "@/lib/data/team-page";
 import { getConsultantStatsRollup } from "@/lib/data/consultant-stats";
 import { getQuarters } from "@/lib/data/quarters";
+import { getQuarterLeads } from "@/lib/data/quarter-leads";
 import { defaultQuarterId, parseMembersAction, resolveQuarterId } from "@/lib/admin-nav";
 import { MembersPanel } from "./members-panel";
 import type { MemberStats } from "./member-types";
@@ -27,6 +28,8 @@ export default async function AdminMembersPage({
   const quarterName = quarters.find((q) => q.id === quarterId)?.name ?? null;
 
   // Team, attendance and task numbers are nice to have: the roster still works without them.
+  // PM and SC are quarter roles: the roster shows them only for the quarter picked above.
+  const leads = quarterId ? await getQuarterLeads(quarterId) : {};
   let stats: Record<string, MemberStats> = {};
   let threshold = 0;
   if (quarterId) {
@@ -53,6 +56,7 @@ export default async function AdminMembersPage({
   return (
     <MembersPanel
       members={members}
+      leads={leads}
       archivedMembers={archivedMembers}
       defaultPassword={defaultPassword}
       action={parseMembersAction(action)}

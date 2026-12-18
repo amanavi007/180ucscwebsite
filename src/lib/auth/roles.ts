@@ -65,3 +65,15 @@ export function isElevatedOrAbove(role: UserRole): boolean {
 export function roleLabel(role: UserRole): string {
   return ROLE_LABELS[role];
 }
+
+/**
+ * The role someone holds *in one quarter*. PM and SC are quarter roles: they show only where the person led a team
+ * that quarter (`lead` comes from memberships.team_role). Execs keep their org-wide role; everyone else who led
+ * nothing that quarter reads as their base role (Consultant if the profile still carries an old PM/SC role).
+ */
+export function quarterRole(profileRole: UserRole, lead: "pm" | "sc" | undefined): UserRole {
+  if (isExec(profileRole)) return profileRole;
+  if (lead === "pm") return "project_manager";
+  if (lead === "sc") return "senior_consultant";
+  return profileRole === "project_manager" || profileRole === "senior_consultant" ? "consultant" : profileRole;
+}

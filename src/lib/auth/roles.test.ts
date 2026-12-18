@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROLE_LABELS, ROLE_RANK, compareByRole } from "./roles";
+import { ROLE_LABELS, ROLE_RANK, compareByRole, quarterRole } from "./roles";
 import type { UserRole } from "../supabase/database.types";
 
 const member = (name: string, role: UserRole) => ({ name, role });
@@ -41,5 +41,23 @@ describe("compareByRole", () => {
   });
   it("returns 0 for the same role and name", () => {
     expect(compareByRole(member("A", "consultant"), member("a", "consultant"))).toBe(0);
+  });
+});
+
+describe("quarterRole", () => {
+  it("shows PM or SC only in the quarter where they led a team", () => {
+    expect(quarterRole("consultant", "pm")).toBe("project_manager");
+    expect(quarterRole("consultant", "sc")).toBe("senior_consultant");
+    expect(quarterRole("project_manager", "pm")).toBe("project_manager");
+  });
+  it("shows a current PM or SC as Consultant in a quarter where they led nothing", () => {
+    expect(quarterRole("project_manager", undefined)).toBe("consultant");
+    expect(quarterRole("senior_consultant", undefined)).toBe("consultant");
+  });
+  it("never changes execs or plain consultants", () => {
+    expect(quarterRole("president", undefined)).toBe("president");
+    expect(quarterRole("director_of_training", "pm")).toBe("director_of_training");
+    expect(quarterRole("junior_consultant", undefined)).toBe("junior_consultant");
+    expect(quarterRole("consultant", undefined)).toBe("consultant");
   });
 });

@@ -3,7 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getDirectory } from "@/lib/data/directory";
 import { getQuarterAttendanceRates } from "@/lib/data/attendance";
 import { getOrgTodayDateString } from "@/lib/date";
-import { roleLabel, isExec } from "@/lib/auth/roles";
+import { roleLabel, isExec, quarterRole } from "@/lib/auth/roles";
+import { getQuarterLeads } from "@/lib/data/quarter-leads";
 import type { AttendanceRateResult } from "@/lib/attendance";
 import { fetchInChunks } from "@/lib/paginate";
 
@@ -29,7 +30,7 @@ export async function getConsultantStatsRollup(quarterId: string): Promise<Consu
   const supabase = await createClient();
   const today = getOrgTodayDateString();
 
-  const directoryRows = await getDirectory(quarterId);
+  const [directoryRows, leads] = await Promise.all([getDirectory(quarterId), getQuarterLeads(quarterId)]);
   const rates = await getQuarterAttendanceRates(quarterId, directoryRows);
 
   const projectIds = [
@@ -59,7 +60,7 @@ export async function getConsultantStatsRollup(quarterId: string): Promise<Consu
     return {
       userId: row.user_id,
       name: row.name,
-      orgRole: roleLabel(row.role),
+      orgRole: roleLabel(quarterRole(row.role, leads[row.user_id])),
       isExec: isExec(row.role),
       team: row.client_name ?? "Unassigned",
       attendanceRate: rate?.rate ?? null,
