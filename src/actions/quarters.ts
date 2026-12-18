@@ -12,6 +12,11 @@ export interface ActionResult {
   error?: string;
 }
 
+export interface CreateQuarterResult extends ActionResult {
+  /** How many PMs and SCs went back to Consultant. */
+  rolesReset?: number;
+}
+
 async function requireExec() {
   const profile = await getCurrentProfile();
   if (!isExec(profile.role)) {
@@ -25,7 +30,7 @@ export async function createQuarter(input: {
   startDate: string;
   endDate: string;
   makeActive: boolean;
-}): Promise<ActionResult> {
+}): Promise<CreateQuarterResult> {
   const denied = await requireExec();
   if (denied) return denied;
 
@@ -59,9 +64,23 @@ export async function createQuarter(input: {
   const actor = await getCurrentProfile();
   await logAudit(actor.id, "quarter.created", input.name);
 
+  // A new quarter starts with a clean slate: every PM and SC goes back to Consultant, so the new teams are
+  // planned from scratch. Past quarters keep who led what (memberships.team_role is per project, not the profile role).
+  const { data: reset } = await supabase
+    .from("profiles")
+    .update({ role: "consultant" })
+    .in("role", ["project_manager", "senior_consultant"])
+    .is("archived_at", null)
+    .select("id");
+  const rolesReset = reset?.length ?? 0;
+  if (rolesReset > 0) {
+    await logAudit(actor.id, "quarter.roles_reset", input.name, `${rolesReset} PMs and SCs back to Consultant`);
+  }
+
   if (input.makeActive) invalidateActiveQuarterCache();
   revalidatePath("/portal/admin");
-  return {};
+  revalidatePath("/portal/directory");
+  return { rolesReset };
 }
 
 export async function setActiveQuarter(quarterId: string): Promise<ActionResult> {

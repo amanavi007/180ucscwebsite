@@ -122,7 +122,9 @@ export function QuartersPanel({
       if (result?.error) {
         toast.error(result.error);
       } else {
-        toast.success(`${values.name} created.`);
+        toast.success(
+          result.rolesReset ? `${values.name} created. ${result.rolesReset} PMs and SCs are back to Consultant.` : `${values.name} created.`,
+        );
         reset({ name: "", startDate: "", endDate: "", makeActive: false });
       }
     });
@@ -132,7 +134,9 @@ export function QuartersPanel({
     <Card>
       <CardHeader>
         <CardTitle>Start a quarter</CardTitle>
-        <CardDescription>Set the name and dates. You can make it the active one afterwards.</CardDescription>
+        <CardDescription>
+          Set the name and dates. You can make it the active one afterwards. Starting a quarter sets every PM and SC back to Consultant.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <form onSubmit={handleSubmit(onSubmit)} noValidate>

@@ -27,6 +27,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "member.restored": "Restored member",
   "member.deleted": "Permanently deleted member",
   "quarter.created": "Created quarter",
+  "quarter.roles_reset": "Reset PMs and SCs to Consultant",
   "quarter.deleted": "Deleted quarter",
   "quarter.activated": "Set quarter active",
   "quarter.deactivated": "Set quarter inactive",
