@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-/** The project's recent meetings and who was marked absent or late. Only the project manager marks attendance; everyone else reads it. */
+/** The project's recent meetings and who was marked absent or late. The PM, SC and execs mark attendance; everyone else reads it. */
 export async function MeetingsCard({
   projectId,
   quarterId,

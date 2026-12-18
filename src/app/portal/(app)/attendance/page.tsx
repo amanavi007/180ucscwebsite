@@ -77,8 +77,7 @@ export default async function AttendancePage({
 
   const canSubmit =
     jcSelected ||
-    // Only the project's PM or SC marks attendance; execs read it.
-    (!!selectedProject && (await isProjectLead(selectedProject.id, profile.id, false)));
+    (!!selectedProject && (await isProjectLead(selectedProject.id, profile.id, isExec(profile.role))));
 
   const today = getOrgTodayDateString();
   const exec = isExec(profile.role);

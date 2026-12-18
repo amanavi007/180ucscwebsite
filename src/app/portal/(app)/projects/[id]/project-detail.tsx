@@ -44,8 +44,8 @@ export async function ProjectDetail({ id, backHref }: { id: string; backHref: st
   const project = projectResult.project;
 
   const canEdit = await isProjectLead(id, profile.id, isExec(profile.role));
-  // Only a PM or SC of this project marks attendance. Execs read it.
-  const canMark = await isProjectLead(id, profile.id, false);
+  // PMs, SCs and execs can mark attendance.
+  const canMark = canEdit;
 
   const [tasks, members, allProfiles] = await Promise.all([
     getTasksForProject(id),
@@ -75,7 +75,7 @@ export async function ProjectDetail({ id, backHref }: { id: string; backHref: st
         <Alert>
           <TriangleAlert aria-hidden />
           <span>
-            <b>This project has no project manager.</b> Attendance can&apos;t be marked until one is set. Use Edit project to set one.
+            <b>This project has no project manager.</b> Execs can mark attendance until one is set. Use Edit project to set one.
           </span>
         </Alert>
       )}

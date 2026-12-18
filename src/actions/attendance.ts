@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { getSessionForDate, type SessionWithMarks } from "@/lib/data/attendance";
 import { getOrgTodayDateString } from "@/lib/date";
+import { isExec } from "@/lib/auth/roles";
 import { isProjectLead } from "@/lib/auth/project-access";
 import type { AttendanceMark } from "@/lib/supabase/database.types";
 
@@ -14,10 +15,10 @@ export interface ActionResult {
 
 async function requireAttendanceAccess(projectId: string) {
   const profile = await getCurrentProfile();
-  const leads = await isProjectLead(projectId, profile.id, false);
+  const leads = await isProjectLead(projectId, profile.id, isExec(profile.role));
 
   if (!leads) {
-    return { error: "Only the project's PM or SC can submit attendance.", profile } as const;
+    return { error: "Only the project's PM, SC or an exec can submit attendance.", profile } as const;
   }
   return { error: undefined, profile } as const;
 }
