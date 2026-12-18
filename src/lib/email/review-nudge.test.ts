@@ -5,7 +5,7 @@ describe("buildReviewNudgeEmail", () => {
   it("says how many are left and links to the queue", () => {
     const e = buildReviewNudgeEmail({ firstName: "Maya", left: 3, siteUrl: "https://x.org" });
     expect(e.subject).toBe("You have 3 applications left to review");
-    expect(e.html).toContain("https://x.org/portal/admin/applicants?tab=queue");
+    expect(e.html).toContain("https://x.org/portal/admin/applicants/scoring");
     expect(e.text).toContain("Hi Maya,");
   });
   it("uses the singular for one", () => {

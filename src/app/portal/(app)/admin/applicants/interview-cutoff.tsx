@@ -114,7 +114,7 @@ export function CutoffBar({
     });
   }
 
-  const setupHref = `/portal/admin/recruiting-setup?quarter=${quarterId}&section=cutoff`;
+  const setupHref = `/portal/admin/applicants/rubric?quarter=${quarterId}&section=cutoff`;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-3">
@@ -122,7 +122,7 @@ export function CutoffBar({
         <p className="text-sm text-muted-foreground">
           No interview cutoff set.{" "}
           <Link href={setupHref} className="font-medium text-link underline-offset-2 hover:underline">
-            Set one in Setup
+            Set one in Rubric
           </Link>{" "}
           to draw the line in this list.
         </p>
@@ -132,7 +132,7 @@ export function CutoffBar({
             <span className="font-medium text-foreground">Interview cutoff {cutoff}</span> · {aboveCount} at or above · {alreadyInvitedCount} invited
             {noEmailCount > 0 && ` · ${noEmailCount} without a UCSC email`} ·{" "}
             <Link href={setupHref} className="font-medium text-link underline-offset-2 hover:underline">
-              Change in Setup
+              Change in Rubric
             </Link>
           </p>
           <Button

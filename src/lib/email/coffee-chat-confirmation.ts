@@ -96,7 +96,7 @@ export function buildExecBookingNotificationEmail(input: ExecBookingNotification
   const dateLabel = formatDateLong(input.date);
   const timeLabel = `${formatTime12h(input.startTime)} to ${formatTime12h(input.endTime)}`;
   const hasLocation = input.location.trim() !== "";
-  const portalUrl = `${input.siteUrl}/portal/admin/coffee-chats`;
+  const portalUrl = `${input.siteUrl}/portal/admin/applicants/interviews`;
   const icsUrl = `${input.siteUrl}/api/coffee-chat/${input.manageToken}/calendar.ics?for=exec`;
   const googleUrl = buildGoogleCalendarUrl({
     applicantName: input.applicantName,
@@ -144,7 +144,7 @@ export function buildExecBookingCancelledEmail(input: ExecBookingCancelledEmailI
   const subject = `${input.applicantName} cancelled their coffee chat`;
   const dateLabel = formatDateLong(input.date);
   const timeLabel = `${formatTime12h(input.startTime)} to ${formatTime12h(input.endTime)}`;
-  const portalUrl = `${input.siteUrl}/portal/admin/coffee-chats`;
+  const portalUrl = `${input.siteUrl}/portal/admin/applicants/interviews`;
 
   const html = `
     <p>Hi ${escapeHtml(input.execName)},</p>

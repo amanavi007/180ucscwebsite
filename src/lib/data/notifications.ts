@@ -251,14 +251,14 @@ export async function getMyNotifications(
       items.push({
         id: `coffee-chat-booked-${b.id}`,
         message: `${b.applicant_name} booked a coffee chat with you.`,
-        href: "/portal/admin/coffee-chats",
+        href: "/portal/admin/applicants/interviews",
         occurredAt: b.created_at,
       });
     } else if (b.status === "cancelled" && b.cancelled_at) {
       items.push({
         id: `coffee-chat-cancelled-${b.id}`,
         message: `${b.applicant_name} cancelled their coffee chat with you.`,
-        href: "/portal/admin/coffee-chats",
+        href: "/portal/admin/applicants/interviews",
         occurredAt: b.cancelled_at,
       });
     }
@@ -269,14 +269,14 @@ export async function getMyNotifications(
       items.push({
         id: `interview-booked-${b.id}`,
         message: `${b.applicant_name} booked an interview with you.`,
-        href: "/portal/admin/interviews?tab=schedule",
+        href: "/portal/admin/applicants/interviews",
         occurredAt: b.created_at,
       });
     } else if (b.status === "cancelled" && b.cancelled_at) {
       items.push({
         id: `interview-cancelled-${b.id}`,
         message: `${b.applicant_name}'s interview with you was cancelled.`,
-        href: "/portal/admin/interviews?tab=schedule",
+        href: "/portal/admin/applicants/interviews",
         occurredAt: b.cancelled_at,
       });
     }
@@ -287,14 +287,14 @@ export async function getMyNotifications(
       items.push({
         id: `client-meeting-booked-${b.id}`,
         message: `${b.business_name} booked an intro call with you${b.meeting_url ? "." : ". Add the video link."}`,
-        href: "/portal/admin/client-meetings?tab=bookings",
+        href: "/portal/admin/outreach/client-calls",
         occurredAt: b.created_at,
       });
     } else if (b.status === "cancelled" && b.cancelled_at) {
       items.push({
         id: `client-meeting-cancelled-${b.id}`,
         message: `${b.business_name}'s intro call with you was cancelled.`,
-        href: "/portal/admin/client-meetings?tab=bookings",
+        href: "/portal/admin/outreach/client-calls",
         occurredAt: b.cancelled_at,
       });
     }

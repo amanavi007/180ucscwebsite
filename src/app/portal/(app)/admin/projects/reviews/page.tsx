@@ -69,7 +69,7 @@ export default async function TaskReviewsPage() {
         {owed.length === 0 ? (
           <div className="flex items-center gap-2.5 border-t px-5 py-5 text-sm text-muted-foreground">
             <CheckCircle2 className="size-5 text-link" aria-hidden />
-            No reviews waiting. You&apos;re assigned one automatically when a consultant finishes their PM/SC revisions.
+            Nothing is waiting on you. When a consultant&apos;s research or deliverable is assigned to you for review, it appears here.
           </div>
         ) : (
           <ul>

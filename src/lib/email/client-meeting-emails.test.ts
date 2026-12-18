@@ -50,6 +50,6 @@ describe("client meeting emails", () => {
     expect(e.html).not.toContain("<script>x</script>");
     expect(e.text).toContain("<script>x</script>");
     expect(e.text).toContain("Video link: not added yet");
-    expect(e.html).toContain("/portal/admin/client-meetings?tab=bookings");
+    expect(e.html).toContain("/portal/admin/outreach/client-calls");
   });
 });

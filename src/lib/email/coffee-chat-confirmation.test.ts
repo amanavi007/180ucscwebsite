@@ -77,7 +77,7 @@ describe("buildExecBookingNotificationEmail", () => {
     expect(email.html).not.toContain("<b>Jamie</b>");
     expect(email.html).toContain("jamie@ucsc.edu");
     expect(email.html).toContain("2:00 PM to 2:20 PM");
-    expect(email.html).toContain("https://180dcucsc.org/portal/admin/coffee-chats");
+    expect(email.html).toContain("https://180dcucsc.org/portal/admin/applicants/interviews");
     expect(email.text).toContain("Tuesday, October 6, 2026");
   });
 });

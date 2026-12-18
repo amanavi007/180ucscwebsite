@@ -38,7 +38,7 @@ async function requireExec() {
 }
 
 function revalidateAdmin() {
-  revalidatePath("/portal/admin/client-meetings");
+  revalidatePath("/portal/admin/outreach/client-calls");
   revalidatePath("/services/book");
 }
 

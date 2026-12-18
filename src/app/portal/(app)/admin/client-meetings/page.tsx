@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Coffee chats, interviews and client calls now live together on the Scheduling page. Old links and emails still land there. */
+/** Old address, kept for bookmarks and sent emails. */
 export default function Page() {
-  redirect("/portal/admin/scheduling");
+  redirect("/portal/admin/outreach/client-calls");
 }

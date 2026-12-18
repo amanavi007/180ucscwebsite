@@ -25,11 +25,11 @@ export function EmptyPlanState({ quarterId }: { quarterId: string }) {
   return (
     <div className="flex flex-col items-start gap-3 rounded-md border border-dashed p-8">
       <p className="text-sm text-muted-foreground">
-        No drafts for this quarter yet. Start one to begin placing members onto teams.
+        A draft places each consultant on a project. Start one from the current roster. Nothing changes until you finalize it.
       </p>
       <Button onClick={onCreate} disabled={isPending} className="gap-1.5">
         <Plus className="size-4" />
-        New draft
+        Start a draft
       </Button>
     </div>
   );

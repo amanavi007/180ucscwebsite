@@ -206,7 +206,7 @@ export async function createInterviewBookingAction(
   await notifyInterviewExecs(inserted.id, "booked");
 
   revalidatePath("/apply/interview");
-  revalidatePath("/portal/admin/interviews");
+  revalidatePath("/portal/admin/applicants/interviews");
 
   return { booking: { manageToken, date: slot.date, startTime, endTime } };
 }
@@ -262,6 +262,6 @@ export async function cancelInterviewBookingByTokenAction(
   }
 
   revalidatePath("/apply/interview");
-  revalidatePath("/portal/admin/interviews");
+  revalidatePath("/portal/admin/applicants/interviews");
   return {};
 }

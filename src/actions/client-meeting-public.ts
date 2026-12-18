@@ -230,7 +230,7 @@ export async function createClientMeetingAction(
   await markProspectBooked({ leadToken: input.leadToken, email });
 
   revalidatePath("/services/book");
-  revalidatePath("/portal/admin/client-meetings");
+  revalidatePath("/portal/admin/outreach/client-calls");
 
   return {
     booking: {
@@ -301,6 +301,6 @@ export async function cancelClientMeetingByTokenAction(
   }
 
   revalidatePath("/services/book");
-  revalidatePath("/portal/admin/client-meetings");
+  revalidatePath("/portal/admin/outreach/client-calls");
   return {};
 }

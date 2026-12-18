@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import { getQuarters } from "@/lib/data/quarters";
-import { getAdminAttentionItems } from "@/lib/data/admin-attention";
-import { getAttendanceData } from "@/lib/data/recruit-import";
-import { getScoringBundle } from "@/lib/data/recruit-scoring";
-import { getInterviewSlots, getInvitees } from "@/lib/data/interview";
+import { getExecQueue } from "@/lib/data/exec-queue";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { getMeetingTime } from "@/lib/data/meeting-time";
 import { formatMeetingTime } from "@/lib/meeting-time";
@@ -29,23 +26,13 @@ export default async function AdminHubPage({
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
   const profile = await getCurrentProfile();
 
-  // Each source is optional: a failing one is left out instead of breaking the page.
-  const [attendance, scoring, invitees, slots, dates, meetingTime] = await Promise.all([
-    selectedId ? getAttendanceData(selectedId).catch(() => null) : Promise.resolve(null),
-    selectedId ? getScoringBundle(selectedId, profile.id).catch(() => null) : Promise.resolve(null),
-    getInvitees().catch(() => null),
-    getInterviewSlots().catch(() => null),
+  // Each source is read on its own: a failing one is named under the queue instead of breaking the page.
+  const [queue, dates, meetingTime] = await Promise.all([
+    getExecQueue(selectedId, profile.id),
     selectedId ? getMeetingDatesForQuarter(selectedId).catch(() => []) : Promise.resolve([] as string[]),
     getMeetingTime(),
   ]);
-
-  const waiting = invitees ? invitees.filter((i) => !i.booking).length : null;
-  const openSlots = slots ? slots.filter((s) => s.published && s.bookingStatus === "open" && s.date >= today).length : null;
-  const items = await getAdminAttentionItems(selectedId, {
-    bookingsToMark: attendance ? attendance.toMark.length : null,
-    applicantsWithoutReviewer: scoring ? scoring.dashboard.totals.unassigned : null,
-    interviewSlotShortfall: waiting !== null && openSlots !== null ? Math.max(0, waiting - openSlots) : null,
-  });
+  const { items, failed, scoring } = queue;
 
   const upcoming = dates.filter((d) => d >= today).slice(0, 4);
   const totals = scoring?.dashboard.totals ?? null;
@@ -62,7 +49,7 @@ export default async function AdminHubPage({
 
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
-          <AttentionList items={items} />
+          <AttentionList items={items} failed={failed} />
           {totals && totals.applicants > 0 && (
             <PipelineTiles
               quarterId={selectedId}

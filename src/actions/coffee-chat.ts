@@ -31,7 +31,7 @@ async function requireExec() {
 }
 
 function revalidateAdmin() {
-  revalidatePath("/portal/admin/coffee-chats");
+  revalidatePath("/portal/admin/applicants/interviews");
   revalidatePath("/apply/coffee-chat");
 }
 
@@ -47,7 +47,7 @@ export async function setCoffeeChatBookingOpenAction(open: boolean): Promise<Act
 
   await logAudit(profile.id, "coffee_chat.booking_toggled", undefined, open ? "opened" : "closed");
   revalidateAdmin();
-  revalidatePath("/portal/admin/scheduling");
+  revalidatePath("/portal/admin/applicants/interviews");
   return {};
 }
 

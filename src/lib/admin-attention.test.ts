@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAttentionItems,
   countBelowThreshold,
+  failedChecksMessage,
   hasUnfinalizedDraft,
   type AttentionCounts,
 } from "./admin-attention";
@@ -155,5 +156,18 @@ describe("finance attention items", () => {
   });
   it("adds nothing for zero or unavailable", () => {
     expect(buildAttentionItems({ ...base, financeNeedsPool: 0, financeOwedOld: null, financeStale: 0, financeUnsigned: null, financeUnpaid: 0 })).toEqual([]);
+  });
+});
+
+describe("failedChecksMessage", () => {
+  it("is null when every check loaded", () => {
+    expect(failedChecksMessage([])).toBeNull();
+  });
+  it("names one failed check", () => {
+    expect(failedChecksMessage(["Finance"])).toBe("Finance didn't load, so this list may be missing items.");
+  });
+  it("names several", () => {
+    expect(failedChecksMessage(["Finance", "Outreach"])).toBe("Finance and Outreach didn't load, so this list may be missing items.");
+    expect(failedChecksMessage(["A", "B", "C"])).toBe("A, B and C didn't load, so this list may be missing items.");
   });
 });

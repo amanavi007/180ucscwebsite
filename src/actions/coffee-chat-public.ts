@@ -150,7 +150,7 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
   await notifyExecsOfBooking(inserted.id, "booked");
 
   revalidatePath("/apply/coffee-chat");
-  revalidatePath("/portal/admin/coffee-chats");
+  revalidatePath("/portal/admin/applicants/interviews");
 
   return {
     booking: { manageToken, date: slot.date, startTime, endTime, location: input.location },
@@ -181,6 +181,6 @@ export async function cancelBookingByTokenAction(token: string): Promise<ActionR
   await notifyExecsOfBooking(booking.id, "cancelled");
 
   revalidatePath("/apply/coffee-chat");
-  revalidatePath("/portal/admin/coffee-chats");
+  revalidatePath("/portal/admin/applicants/interviews");
   return {};
 }

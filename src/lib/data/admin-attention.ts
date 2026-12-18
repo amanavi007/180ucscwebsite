@@ -26,9 +26,17 @@ function valueOrNull<T>(result: PromiseSettledResult<T>): T | null {
  */
 export async function getAdminAttentionItems(
   quarterId: string | null,
-  /** Recruiting numbers the page has already fetched, so they are not fetched twice. */
   recruiting: { bookingsToMark?: number | null; applicantsWithoutReviewer?: number | null; interviewSlotShortfall?: number | null } = {},
 ): Promise<AttentionItem[]> {
+  return (await getAdminAttention(quarterId, recruiting)).items;
+}
+
+/** The same queue, plus the names of the checks that could not be read, so a failure is never shown as "nothing to do". */
+export async function getAdminAttention(
+  quarterId: string | null,
+  /** Recruiting numbers the page has already fetched, so they are not fetched twice. */
+  recruiting: { bookingsToMark?: number | null; applicantsWithoutReviewer?: number | null; interviewSlotShortfall?: number | null } = {},
+): Promise<{ items: AttentionItem[]; failed: string[] }> {
   const [stats, plans, pending, outreach, taskReviews, finance] = await Promise.allSettled([
     quarterId
       ? Promise.all([getConsultantStatsRollup(quarterId), getAttendanceAlertThreshold(true)])
@@ -45,7 +53,19 @@ export async function getAdminAttentionItems(
   const outreachValue = valueOrNull(outreach);
   const financeValue = valueOrNull(finance);
 
-  return buildAttentionItems({
+  const failed = [
+    quarterId && !statsValue ? "Attendance" : null,
+    quarterId && !plansValue ? "Team drafts" : null,
+    valueOrNull(pending) === null ? "Team page" : null,
+    !outreachValue ? "Outreach" : null,
+    valueOrNull(taskReviews) === null ? "Work reviews" : null,
+    !financeValue ? "Finance" : null,
+    recruiting.bookingsToMark === null ? "Info sessions" : null,
+    recruiting.applicantsWithoutReviewer === null ? "Scoring" : null,
+    recruiting.interviewSlotShortfall === null ? "Interviews" : null,
+  ].filter((n): n is string => !!n);
+
+  const items = buildAttentionItems({
     quarterId,
     lowAttendance: statsValue ? countBelowThreshold(statsValue[0], statsValue[1]) : null,
     draftUnfinalized: plansValue ? hasUnfinalizedDraft(plansValue) : null,
@@ -60,4 +80,5 @@ export async function getAdminAttentionItems(
     financeUnpaid: financeValue?.financeUnpaid ?? null,
     ...recruiting,
   });
+  return { items, failed };
 }

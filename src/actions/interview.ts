@@ -36,7 +36,7 @@ async function requireExec() {
 }
 
 function revalidateAdmin() {
-  revalidatePath("/portal/admin/interviews");
+  revalidatePath("/portal/admin/applicants/interviews");
   revalidatePath("/apply/interview");
 }
 

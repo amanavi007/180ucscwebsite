@@ -54,6 +54,7 @@ export function AddAvailabilityDialog({
   open,
   onOpenChange,
   today,
+  scope,
   onClientPanel,
   existing,
   interviewWindow,
@@ -61,6 +62,8 @@ export function AddAvailabilityDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   today: string;
+  /** Recruiting adds coffee chats and interviews; Outreach adds client calls. */
+  scope: "recruiting" | "clients";
   /** Only the client call panel can add client call availability. */
   onClientPanel: boolean;
   /** What you already have, so repeating a weekly schedule doesn't double it up. */
@@ -70,7 +73,7 @@ export function AddAvailabilityDialog({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [kinds, setKinds] = useState<AvailabilityKind[]>(onClientPanel ? ["coffee", "interview", "client"] : ["coffee", "interview"]);
+  const [kinds, setKinds] = useState<AvailabilityKind[]>(scope === "recruiting" ? ["coffee", "interview"] : onClientPanel ? ["client"] : []);
   const [mode, setMode] = useState<"days" | "weekly">("weekly");
   const [days, setDays] = useState<Date[]>([]);
   const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
@@ -161,7 +164,7 @@ export function AddAvailabilityDialog({
         <section className="space-y-2">
           <h3 className="text-sm font-bold">1. What is it for?</h3>
           <div className="flex flex-wrap gap-x-6 gap-y-2">
-            {KINDS.map(({ kind, label }) => {
+            {KINDS.filter(({ kind }) => (scope === "recruiting" ? kind !== "client" : kind === "client")).map(({ kind, label }) => {
               const disabled = kind === "client" && !onClientPanel;
               return (
                 <label key={kind} className={`flex items-center gap-2 text-sm font-semibold ${disabled ? "opacity-50" : ""}`}>

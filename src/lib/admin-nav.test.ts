@@ -17,7 +17,7 @@ const LINKS: AdminNavItem[] = [
   { href: "/portal/admin/finance/ledger", label: "Ledger", group: "admin-finance" },
   { href: "/portal/admin/finance/reimbursements", label: "Reimbursements", group: "admin-finance" },
   { href: "/portal/admin/finance/planned", label: "Planned", group: "admin-finance" },
-  { href: "/portal/admin/coffee-chats", label: "Coffee Chats", group: "admin-scheduling" },
+  { href: "/portal/admin/coffee-chats", label: "Coffee Chats", group: "admin-recruiting" },
 ];
 
 describe("getAdminLocation", () => {

@@ -43,6 +43,8 @@ import { SetupCard } from "./setup-card";
 import { RebalanceDialog } from "./rebalance-dialog";
 import { AddAvailabilityDialog } from "./add-availability-dialog";
 
+export type SchedulingScope = "recruiting" | "clients";
+
 export interface SchedulingData {
   coffee: { slots: SlotRow[]; bookings: BookingRow[]; availability: AvailabilityRow[]; bookingOpen: boolean };
   interviews: {
@@ -95,7 +97,9 @@ export function SchedulingWorkspace({
   interviews,
   clients,
   isSuperAdmin,
-}: { today: string; currentExecId: string; feedUrl: string; isSuperAdmin: boolean } & SchedulingData) {
+  scope,
+}: { today: string; currentExecId: string; feedUrl: string; isSuperAdmin: boolean; scope: SchedulingScope } & SchedulingData) {
+  const recruiting = scope === "recruiting";
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [kind, setKind] = useState<AgendaKind | "all">("all");
@@ -112,13 +116,13 @@ export function SchedulingWorkspace({
   const all = useMemo(
     () =>
       buildAgenda({
-        coffee: coffee.slots,
-        interviews: interviews.slots,
-        clients: clients.slots,
+        coffee: recruiting ? coffee.slots : [],
+        interviews: recruiting ? interviews.slots : [],
+        clients: recruiting ? [] : clients.slots,
         currentExecId,
         clientPanelExecIds: clients.panelExecIds,
       }),
-    [coffee.slots, interviews.slots, clients.slots, currentExecId, clients.panelExecIds],
+    [recruiting, coffee.slots, interviews.slots, clients.slots, currentExecId, clients.panelExecIds],
   );
 
   const inRange = all.filter((i) => showPast || i.date >= today);
@@ -137,7 +141,8 @@ export function SchedulingWorkspace({
 
   function makeMissingSlots() {
     startTransition(async () => {
-      const results = await Promise.all([generateSlotsAction(), generateInterviewSlotsAction(), generateClientMeetingSlotsAction()]);
+      const calls: Promise<{ error?: string; createdCount?: number }>[] = recruiting ? [generateSlotsAction(), generateInterviewSlotsAction()] : [generateClientMeetingSlotsAction()];
+      const results = await Promise.all(calls);
       const failed = results.find((r) => r.error);
       if (failed?.error) toast.error(failed.error);
       else toast.success(`Made ${results.reduce((n, r) => n + (r.createdCount ?? 0), 0)} new slot(s).`);
@@ -147,7 +152,8 @@ export function SchedulingWorkspace({
 
   function publishAllHidden() {
     startTransition(async () => {
-      const results = await Promise.all([publishAllSlotsAction(), publishAllInterviewSlotsAction(), publishAllClientMeetingSlotsAction()]);
+      const calls: Promise<{ error?: string }>[] = recruiting ? [publishAllSlotsAction(), publishAllInterviewSlotsAction()] : [publishAllClientMeetingSlotsAction()];
+      const results = await Promise.all(calls);
       const failed = results.find((r) => r.error);
       if (failed?.error) toast.error(failed.error);
       else toast.success("Published every hidden slot.");
@@ -167,8 +173,8 @@ export function SchedulingWorkspace({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Scheduling"
-        description="Coffee chats, interviews and client calls in one list. Click a slot to manage it."
+        title={recruiting ? "Interviews" : "Client calls"}
+        description={recruiting ? "Coffee chats and interviews with applicants. Click a slot to manage it." : "Calls that companies booked with the chapter. Click a slot to manage it."}
         actions={
           <>
             <Button variant="outline" onClick={copyFeed}>
@@ -192,10 +198,12 @@ export function SchedulingWorkspace({
                   <RefreshCw />
                   Make any missing slots
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setRebalanceOpen(true)}>
-                  <Shuffle />
-                  Rebalance interview execs
-                </DropdownMenuItem>
+                {recruiting && (
+                  <DropdownMenuItem onClick={() => setRebalanceOpen(true)}>
+                    <Shuffle />
+                    Rebalance interview execs
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem disabled={hiddenCount === 0} onClick={publishAllHidden}>
                   <Eye />
                   Publish all hidden slots{hiddenCount > 0 ? ` (${hiddenCount})` : ""}
@@ -213,19 +221,20 @@ export function SchedulingWorkspace({
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-5">
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter the agenda">
-            <FilterChip selected={kind === "all"} onClick={() => setKind("all")} count={allowed.length}>
-              All
-            </FilterChip>
-            <FilterChip selected={kind === "coffee"} onClick={() => setKind("coffee")} count={counts.coffee}>
-              Coffee chats
-            </FilterChip>
-            <FilterChip selected={kind === "interview"} onClick={() => setKind("interview")} count={counts.interview}>
-              Interviews
-            </FilterChip>
-            <FilterChip selected={kind === "client"} onClick={() => setKind("client")} count={counts.client}>
-              Client calls
-            </FilterChip>
-            <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+            {recruiting && (
+              <>
+                <FilterChip selected={kind === "all"} onClick={() => setKind("all")} count={allowed.length}>
+                  Everything
+                </FilterChip>
+                <FilterChip selected={kind === "coffee"} onClick={() => setKind("coffee")} count={counts.coffee}>
+                  Coffee chats
+                </FilterChip>
+                <FilterChip selected={kind === "interview"} onClick={() => setKind("interview")} count={counts.interview}>
+                  Interviews
+                </FilterChip>
+                <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+              </>
+            )}
             <FilterChip selected={mineOnly} onClick={() => setMineOnly((v) => !v)}>
               Mine only
             </FilterChip>
@@ -283,20 +292,20 @@ export function SchedulingWorkspace({
               <AvailabilityPanel
                 today={today}
                 currentExecId={currentExecId}
-                coffee={coffee.availability}
-                interviews={interviews.availability}
-                clients={clients.availability}
+                coffee={recruiting ? coffee.availability : []}
+                interviews={recruiting ? interviews.availability : []}
+                clients={recruiting ? [] : clients.availability}
                 onAdd={() => setAddOpen(true)}
                 onClientPanel={clients.panelExecIds.includes(currentExecId)}
                 interviewWindow={{ windowStart: interviews.windowStart, windowEnd: interviews.windowEnd }}
               />
-              <SetupCard coffee={coffee} interviews={interviews} clients={clients} />
+              <SetupCard scope={scope} coffee={coffee} interviews={interviews} clients={clients} />
               {isSuperAdmin && (
                 <ExecAvailabilityPanel
                   today={today}
-                  coffee={coffee.availability}
-                  interviews={interviews.availability}
-                  clients={clients.availability}
+                  coffee={recruiting ? coffee.availability : []}
+                  interviews={recruiting ? interviews.availability : []}
+                  clients={recruiting ? [] : clients.availability}
                 />
               )}
             </>
@@ -311,6 +320,7 @@ export function SchedulingWorkspace({
         open={addOpen}
         onOpenChange={setAddOpen}
         today={today}
+        scope={scope}
         onClientPanel={clients.panelExecIds.includes(currentExecId)}
         interviewWindow={{ windowStart: interviews.windowStart, windowEnd: interviews.windowEnd }}
         existing={{

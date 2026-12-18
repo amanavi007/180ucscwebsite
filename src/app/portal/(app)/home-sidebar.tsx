@@ -10,6 +10,8 @@ import { getMyProjects } from "@/lib/data/projects";
 import { getMyAttendanceSummary } from "@/lib/data/attendance";
 import { DEFAULT_ATTENDANCE_ALERT_THRESHOLD, getAttendanceAlertThreshold } from "@/lib/data/org-settings";
 import { pmNames } from "@/lib/project-leads";
+import { getExecQueue } from "@/lib/data/exec-queue";
+import { AttentionList } from "./admin/hub/attention-list";
 import { HomeAttendanceCard } from "./home-attendance-card";
 
 function dueChip(due: string | null, today: string): { label: string; variant: "bad" | "warn" | "muted" } {
@@ -33,13 +35,15 @@ async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {
 /** The "what do I do today" column beside the assistant: next meeting, your open tasks, your projects. */
 export async function HomeSidebar({ userId, quarterId, isExec }: { userId: string; quarterId: string; isExec: boolean }) {
   const today = getOrgTodayDateString();
-  const [dates, tasks, projects, meetingTime, attendance, threshold] = await Promise.all([
+  const [dates, tasks, projects, meetingTime, attendance, threshold, queue] = await Promise.all([
     safe(getMeetingDatesForQuarter(quarterId), [] as string[]),
     safe(getVisibleTasks({ assigneeId: userId, quarterId }), []),
     safe(getMyProjects(userId, quarterId), []),
     getMeetingTime(),
     safe(getMyAttendanceSummary(userId, quarterId), null),
     safe(getAttendanceAlertThreshold(isExec), DEFAULT_ATTENDANCE_ALERT_THRESHOLD),
+    // Execs see what needs them on arrival. If the whole read fails the queue says so, never "all clear".
+    isExec ? getExecQueue(quarterId, userId).catch(() => null) : Promise.resolve(null),
   ]);
   const timeLabel = formatMeetingTime(meetingTime);
 
@@ -49,6 +53,15 @@ export async function HomeSidebar({ userId, quarterId, isExec }: { userId: strin
 
   return (
     <aside aria-label="Today" className="flex min-w-0 flex-col gap-5 overflow-y-auto">
+      {isExec && (
+        <AttentionList
+          items={queue?.items ?? []}
+          failed={queue ? queue.failed : ["Your queue"]}
+          limit={5}
+          moreHref="/portal/admin"
+        />
+      )}
+
       <section className="rounded-[22px] border-[1.5px] border-(--primary-border) bg-primary p-5 text-primary-foreground shadow-[0_4px_0_var(--primary-edge)]">
         <p className="text-xs font-bold tracking-wider uppercase">{nextMeeting === today ? "Today" : "Next meeting"}</p>
         {meeting ? (

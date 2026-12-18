@@ -6,12 +6,9 @@ import { ChevronDown, FileSpreadsheet, FileUp, UserPlus } from "lucide-react";
 import type { ApplicantRow, MergeLogRow, RecruitCategory, RecruitEvent } from "@/lib/data/recruit";
 import type { AttendanceData } from "@/lib/data/recruit-import";
 import type { ScoringBundle } from "@/lib/data/recruit-scoring";
-import type { InterviewWorkspace } from "@/lib/data/interview-sessions";
 import type { DuplicatePair } from "@/lib/recruit-matching";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AddApplicantDialog } from "./add-applicant-dialog";
 import { ApplicantPanel } from "./applicant-panel";
 import { ApplicantsView } from "./applicants-view";
@@ -21,8 +18,6 @@ import { GivePointsDialog } from "./give-points-dialog";
 import { HowItWorks } from "./how-it-works";
 import { ImportApplicationsDialog } from "./import-applications-dialog";
 import { ImportDialog } from "./import-dialog";
-import { ReviewProgressView } from "./review-progress-view";
-import { ScoringView } from "./scoring-view";
 
 export function ApplicantsWorkspace({
   quarterId,
@@ -34,7 +29,6 @@ export function ApplicantsWorkspace({
   merges,
   attendance,
   scoring,
-  interviews,
   invitedEmails,
   bookedEmails,
   existingOrgEmails,
@@ -48,14 +42,14 @@ export function ApplicantsWorkspace({
   merges: MergeLogRow[];
   attendance: AttendanceData;
   scoring: ScoringBundle;
-  interviews: InterviewWorkspace;
   /** Lowercased emails already on the interview invite list. */
   invitedEmails: string[];
   /** Lowercased emails with a confirmed interview booking. */
   bookedEmails: string[];
   existingOrgEmails: string[];
 }) {
-  const [tab, setTab] = useUrlTab(["applicants", "queue", "progress", "attendance", "duplicates"], "applicants");
+  // Info sessions and possible duplicates are sections of this view, opened from the Needs you strip.
+  const [section, setSection] = useUrlTab(["info-sessions", "duplicates"], "list", "section");
   const [addOpen, setAddOpen] = useState(false);
   const [importApplicationsOpen, setImportApplicationsOpen] = useState(false);
   const [importAttendanceOpen, setImportAttendanceOpen] = useState(false);
@@ -68,15 +62,11 @@ export function ApplicantsWorkspace({
   const reviewStatus = Object.fromEntries(scoring.dashboard.applicants.map((a) => [a.id, a.state]));
 
   const withoutApplication = rows.filter((r) => !r.hasApplication).length;
-  // Interviews are scored in their own workspace: count the ones on my panel that don't have a final score yet.
-  const myInterviewsToScore = interviews.rows.filter((r) => r.mine && !r.session?.scoredAt).length;
-  const myToScore = scoring.stages.resume.applicants.filter((a) => !a.mine?.submitted).length + myInterviewsToScore;
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-4xl leading-tight">Recruiting</h1>
+          <h1 className="text-4xl leading-tight">Applicants</h1>
           <p className="mt-1.5 flex items-center gap-1 text-sm text-muted-foreground">
             {quarterName} · {rows.length - withoutApplication} applicant{rows.length - withoutApplication === 1 ? "" : "s"}
             <HowItWorks />
@@ -108,68 +98,43 @@ export function ApplicantsWorkspace({
         </DropdownMenu>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => v && setTab(String(v))}>
-        <TabsList className="self-start">
-          {[
-            { value: "applicants", label: "Applicants", count: 0 },
-            { value: "queue", label: "Score applicants", count: myToScore },
-            { value: "progress", label: "Team progress", count: scoring.dashboard.totals.unassigned },
-            { value: "attendance", label: "Info sessions", count: attendance.toMark.length },
-          ].map((t) => (
-            <TabsTrigger key={t.value} value={t.value} className="gap-2">
-              {t.label}
-              {t.count > 0 && <Badge className="h-5 min-w-5 rounded-full px-1.5">{t.count}</Badge>}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value="applicants">
-          <ApplicantsView
-            quarterId={quarterId}
-            rows={rows}
-            categories={categories}
-            events={events}
-            duplicateCount={pairs.length}
-            toMarkCount={attendance.toMark.length}
-            onReviewDuplicates={() => setTab("duplicates")}
-            onReviewAttendance={() => setTab("attendance")}
-            onSelect={setSelectedId}
-            reviewStatus={reviewStatus}
-            summaries={scoring.summaries}
-            disagreementThreshold={scoring.settings.disagreementThreshold}
-            interviewCutoff={scoring.settings.interviewCutoff}
-            invitedEmails={invitedEmails}
-            bookedEmails={bookedEmails}
-            existingOrgEmails={existingOrgEmails}
-            onAdd={() => setAddOpen(true)}
-          />
-        </TabsContent>
-        <TabsContent value="queue">
-          <div className="mt-6">
-            <ScoringView stages={scoring.stages} interviews={interviews} />
-          </div>
-        </TabsContent>
-        <TabsContent value="progress">
-          <ReviewProgressView
-            quarterId={quarterId}
-            dashboard={scoring.dashboard}
-            setup={scoring.reviewSetup}
-            insights={scoring.stages.resume.reviewers}
-            minN={scoring.settings.normalizeMinN}
-          />
-        </TabsContent>
-        <TabsContent value="attendance">
+      {section === "list" && (
+        <ApplicantsView
+          quarterId={quarterId}
+          rows={rows}
+          categories={categories}
+          events={events}
+          duplicateCount={pairs.length}
+          toMarkCount={attendance.toMark.length}
+          onReviewDuplicates={() => setSection("duplicates")}
+          onReviewAttendance={() => setSection("info-sessions")}
+          onSelect={setSelectedId}
+          reviewStatus={reviewStatus}
+          summaries={scoring.summaries}
+          disagreementThreshold={scoring.settings.disagreementThreshold}
+          interviewCutoff={scoring.settings.interviewCutoff}
+          invitedEmails={invitedEmails}
+          bookedEmails={bookedEmails}
+          existingOrgEmails={existingOrgEmails}
+          onAdd={() => setAddOpen(true)}
+        />
+      )}
+      {section === "info-sessions" && (
+        <div className="space-y-4">
+          <Button variant="ghost" size="sm" onClick={() => setSection("list")}>
+            ← Back to applicants
+          </Button>
           <AttendanceView quarterId={quarterId} data={attendance} applicantNames={applicantNames} />
-        </TabsContent>
-        {/* Reached from the "possible duplicates" link on the Applicants tab, so it has no tab of its own. */}
-        <TabsContent value="duplicates">
-          <div className="mt-6 space-y-4">
-            <Button variant="ghost" size="sm" onClick={() => setTab("applicants")}>
-              ← Back to applicants
-            </Button>
-            <DuplicatesView rows={rows} pairs={pairs} merges={merges} />
-          </div>
-        </TabsContent>
-      </Tabs>
+        </div>
+      )}
+      {section === "duplicates" && (
+        <div className="space-y-4">
+          <Button variant="ghost" size="sm" onClick={() => setSection("list")}>
+            ← Back to applicants
+          </Button>
+          <DuplicatesView rows={rows} pairs={pairs} merges={merges} />
+        </div>
+      )}
 
       <AddApplicantDialog quarterId={quarterId} open={addOpen} onOpenChange={setAddOpen} />
       <ImportApplicationsDialog quarterId={quarterId} open={importApplicationsOpen} onOpenChange={setImportApplicationsOpen} />

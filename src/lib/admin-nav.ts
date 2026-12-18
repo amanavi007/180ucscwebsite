@@ -12,7 +12,6 @@ export const ADMIN_AREA_LABELS: Record<string, string> = {
   "admin-today": "Today",
   "admin-projects": "Projects",
   "admin-recruiting": "Recruiting",
-  "admin-scheduling": "Scheduling",
   "admin-outreach": "Outreach",
   "admin-finance": "Finance",
   "admin-people": "People",

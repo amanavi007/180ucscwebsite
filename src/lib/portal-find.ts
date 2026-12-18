@@ -36,12 +36,13 @@ export const PORTAL_ACTIONS: PortalAction[] = [
   { label: "Hand money to someone", where: "Finance › Ledger", href: "/portal/admin/finance/ledger", keywords: "handoff custody holder transfer cash", execOnly: true },
   // Recruiting
   { label: "Import applications", where: "Recruiting › Applicants", href: "/portal/admin/applicants", keywords: "upload csv form responses applicants spreadsheet", execOnly: true },
-  { label: "Score an applicant", where: "Recruiting › Score applicants", href: "/portal/admin/applicants?tab=queue", keywords: "review resume interview rubric rate", execOnly: true },
-  { label: "Assign reviewers", where: "Recruiting › Team progress", href: "/portal/admin/applicants?tab=progress", keywords: "unassigned applicants who is reviewing progress", execOnly: true },
-  { label: "Mark info session attendance", where: "Recruiting › Info sessions", href: "/portal/admin/applicants?tab=attendance", keywords: "recruit events attended points bookings to mark", execOnly: true },
-  { label: "Change the recruiting rubric", where: "Setup › Recruiting rubric", href: "/portal/admin/recruiting-setup", keywords: "points categories events scoring criteria review rules", execOnly: true },
-  // Scheduling and outreach
-  { label: "Add availability for interviews or calls", where: "Scheduling", href: "/portal/admin/scheduling", keywords: "slots coffee chats interview client call open times book", execOnly: true, common: true },
+  { label: "Score an applicant", where: "Recruiting › Scoring", href: "/portal/admin/applicants/scoring", keywords: "review resume interview rubric rate", execOnly: true },
+  { label: "Assign reviewers", where: "Recruiting › Scoring", href: "/portal/admin/applicants/scoring", keywords: "unassigned applicants who is reviewing progress", execOnly: true },
+  { label: "Mark info session attendance", where: "Recruiting › Applicants", href: "/portal/admin/applicants?section=info-sessions", keywords: "recruit events attended points bookings to mark", execOnly: true },
+  { label: "Change the recruiting rubric", where: "Recruiting › Rubric", href: "/portal/admin/applicants/rubric", keywords: "points categories events scoring criteria review rules", execOnly: true },
+  // Interviews, client calls and outreach
+  { label: "Add availability for interviews", where: "Recruiting › Interviews", href: "/portal/admin/applicants/interviews", keywords: "slots coffee chats interview open times book", execOnly: true, common: true },
+  { label: "Add availability for client calls", where: "Outreach › Client calls", href: "/portal/admin/outreach/client-calls", keywords: "slots client call panel open times book companies", execOnly: true },
   { label: "Answer a company's reply", where: "Outreach › Companies", href: "/portal/admin/outreach/companies?stage=needs-you", keywords: "outreach replies inbox needs you client prospect email", execOnly: true },
   { label: "Find new startups to contact", where: "Outreach › Companies", href: "/portal/admin/outreach/discovery", keywords: "discovery prospects leads search y combinator", execOnly: true },
   { label: "Pause or slow outreach sending", where: "Outreach › Settings", href: "/portal/admin/outreach/settings", keywords: "daily limit pace send window stop emails sender", execOnly: true },

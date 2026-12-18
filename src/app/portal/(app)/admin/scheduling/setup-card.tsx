@@ -11,10 +11,10 @@ import { BookingToggle as ClientBookingToggle } from "../client-meetings/booking
 import { InterviewWindowForm } from "../interviews/window-form";
 import { InviteesView } from "../interviews/invitees-view";
 import { PanelView } from "../client-meetings/panel-view";
-import type { SchedulingData } from "./scheduling-workspace";
+import type { SchedulingData, SchedulingScope } from "./scheduling-workspace";
 
 /** The switches and lists that are not slots: booking open or closed, who is invited, who is on the client panel. */
-export function SetupCard({ coffee, interviews, clients }: { coffee: SchedulingData["coffee"]; interviews: SchedulingData["interviews"]; clients: SchedulingData["clients"] }) {
+export function SetupCard({ scope, coffee, interviews, clients }: { scope: SchedulingScope; coffee: SchedulingData["coffee"]; interviews: SchedulingData["interviews"]; clients: SchedulingData["clients"] }) {
   const [open, setOpen] = useState<"invitees" | "panel" | null>(null);
   const openInterviewSlots = interviews.slots.filter((s) => s.published && s.bookingStatus === "open").length;
   const panelReady = clients.panelExecIds.length === PANEL_SIZE;
@@ -26,6 +26,8 @@ export function SetupCard({ coffee, interviews, clients }: { coffee: SchedulingD
       </h2>
 
       <div className="mt-4 space-y-4">
+        {scope === "recruiting" && (
+          <>
         <div className="space-y-2">
           <p className="text-sm font-bold">Coffee chats</p>
           <CoffeeBookingToggle open={coffee.bookingOpen} />
@@ -39,8 +41,11 @@ export function SetupCard({ coffee, interviews, clients }: { coffee: SchedulingD
             Invitees ({interviews.invitees.length})
           </Button>
         </div>
+          </>
+        )}
 
-        <div className="space-y-2 border-t pt-4">
+        {scope === "clients" && (
+        <div className="space-y-2">
           <p className="text-sm font-bold">Client calls</p>
           <ClientBookingToggle open={clients.bookingOpen} />
           <div className="flex flex-wrap items-center gap-2">
@@ -52,6 +57,7 @@ export function SetupCard({ coffee, interviews, clients }: { coffee: SchedulingD
             </Badge>
           </div>
         </div>
+        )}
       </div>
 
       <Dialog open={open === "invitees"} onOpenChange={(o) => !o && setOpen(null)}>

@@ -15,7 +15,7 @@ export function buildReviewNudgeEmail(input: {
   left: number;
   siteUrl: string;
 }): EmailContent {
-  const url = `${input.siteUrl}/portal/admin/applicants?tab=queue`;
+  const url = `${input.siteUrl}/portal/admin/applicants/scoring`;
   const noun = input.left === 1 ? "application" : "applications";
   const subject = `You have ${input.left} ${noun} left to review`;
 

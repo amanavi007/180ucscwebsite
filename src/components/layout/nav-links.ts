@@ -29,7 +29,6 @@ export type AdminGroup =
   | "admin-today"
   | "admin-projects"
   | "admin-recruiting"
-  | "admin-scheduling"
   | "admin-outreach"
   | "admin-finance"
   | "admin-people"
@@ -134,11 +133,10 @@ export const ADMIN_PLACES: { key: AdminGroup; label: string; href: string; icon:
   { key: "admin-today", label: "Today", href: "/portal/admin", icon: House, hint: "What needs you, activity", section: "Run" },
   { key: "admin-people", label: "People", href: "/portal/admin/members", icon: Users2, hint: "Roster, onboarding, team page", section: "Run" },
   { key: "admin-projects", label: "Projects", href: "/portal/admin/projects", icon: Kanban, hint: "Projects, teams, reviews", section: "Run" },
-  { key: "admin-recruiting", label: "Recruiting", href: "/portal/admin/applicants", icon: UserSearch, hint: "Applicants and scoring", section: "Grow" },
-  { key: "admin-scheduling", label: "Scheduling", href: "/portal/admin/scheduling", icon: CalendarDays, hint: "Interviews and calls", section: "Grow" },
-  { key: "admin-outreach", label: "Outreach", href: "/portal/admin/outreach", icon: Send, hint: "Replies and companies", section: "Grow" },
+  { key: "admin-recruiting", label: "Recruiting", href: "/portal/admin/applicants", icon: UserSearch, hint: "Applicants, interviews, scoring", section: "Grow" },
+  { key: "admin-outreach", label: "Outreach", href: "/portal/admin/outreach", icon: Send, hint: "Replies, companies, client calls", section: "Grow" },
   { key: "admin-finance", label: "Finance", href: "/portal/admin/finance/ledger", icon: Wallet, hint: "Ledger, owed, reports", section: "Money" },
-  { key: "admin-setup", label: "Setup", href: "/portal/admin/quarters", icon: SlidersHorizontal, hint: "Quarters, rubrics, settings", section: "Set up" },
+  { key: "admin-setup", label: "Setup", href: "/portal/admin/quarters", icon: SlidersHorizontal, hint: "Quarters, settings", section: "Set up" },
 ];
 
 /** Admin pages -- each belongs to one place. Order within a place is the order of its view switch. */
@@ -196,12 +194,32 @@ export const ADMIN_NAV_LINKS: NavLink[] = [
     group: "admin-recruiting",
   },
   {
-    href: "/portal/admin/scheduling",
-    label: "Scheduling",
+    href: "/portal/admin/applicants/interviews",
+    label: "Recruiting Interviews",
+    viewLabel: "Interviews",
     icon: CalendarDays,
     execOnly: true,
-    keywords: "agenda slots bookings availability coffee chats interviews invitees client calls clients meetings panel calendar feed",
-    group: "admin-scheduling",
+    keywords: "agenda slots bookings availability coffee chats interviews invitees calendar feed schedule",
+    group: "admin-recruiting",
+  },
+  {
+    href: "/portal/admin/applicants/scoring",
+    label: "Scoring",
+    icon: ListOrdered,
+    execOnly: true,
+    quarterScoped: true,
+    keywords: "score applicants review resume interview rubric rate team progress assign reviewers unassigned",
+    group: "admin-recruiting",
+  },
+  {
+    href: "/portal/admin/applicants/rubric",
+    label: "Recruiting Rubric",
+    viewLabel: "Rubric",
+    icon: SlidersHorizontal,
+    execOnly: true,
+    quarterScoped: true,
+    keywords: "rubric rubrics categories events points review settings scoring criteria cutoff weights",
+    group: "admin-recruiting",
   },
   {
     href: "/portal/admin/outreach",
@@ -219,6 +237,14 @@ export const ADMIN_NAV_LINKS: NavLink[] = [
     icon: Compass,
     execOnly: true,
     keywords: "clients prospects companies cold email emails follow up replies leads startups sales discovery find startups automatic search y combinator yc skipped no email found drafted",
+    group: "admin-outreach",
+  },
+  {
+    href: "/portal/admin/outreach/client-calls",
+    label: "Client calls",
+    icon: CalendarDays,
+    execOnly: true,
+    keywords: "client calls meetings bookings availability slots panel companies book a call calendar feed",
     group: "admin-outreach",
   },
   {
@@ -304,16 +330,6 @@ export const ADMIN_NAV_LINKS: NavLink[] = [
     execOnly: true,
     quarterScoped: true,
     keywords: "meeting days meeting time attendance dates calendar new quarter start rollover active",
-    group: "admin-setup",
-  },
-  {
-    href: "/portal/admin/recruiting-setup",
-    label: "Recruiting Setup",
-    viewLabel: "Recruiting rubric",
-    icon: ListOrdered,
-    execOnly: true,
-    quarterScoped: true,
-    keywords: "rubric rubrics categories events points review settings scoring",
     group: "admin-setup",
   },
   {

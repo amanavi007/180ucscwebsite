@@ -168,7 +168,7 @@ const panelLine = (names: string[]) =>
 export function buildInterviewExecBookedEmail(
   input: InterviewExecEmailInput & { manageToken: string },
 ): EmailContent {
-  const portalUrl = `${input.siteUrl}/portal/admin/interviews?tab=schedule`;
+  const portalUrl = `${input.siteUrl}/portal/admin/applicants/interviews`;
   const googleUrl = buildInterviewGoogleCalendarUrl({
     ...input,
     audience: "exec",
@@ -205,7 +205,7 @@ export function buildInterviewExecBookedEmail(
 export function buildInterviewExecCancelledEmail(
   input: InterviewExecEmailInput,
 ): EmailContent {
-  const portalUrl = `${input.siteUrl}/portal/admin/interviews?tab=schedule`;
+  const portalUrl = `${input.siteUrl}/portal/admin/applicants/interviews`;
 
   const html = `
     <p>Hi ${escapeHtml(input.execName)},</p>

@@ -11,6 +11,10 @@ import { BackLink } from "@/components/back-link";
 import { ProjectHeader } from "./project-header";
 import { TeamRoster } from "./team-roster";
 import { TaskList } from "./task-list";
+import { MeetingsCard } from "./meetings-card";
+import { Alert } from "@/components/ui/alert";
+import { pmNames } from "@/lib/project-leads";
+import { TriangleAlert } from "lucide-react";
 
 export async function projectMetadata({
   params,
@@ -40,6 +44,8 @@ export async function ProjectDetail({ id, backHref }: { id: string; backHref: st
   const project = projectResult.project;
 
   const canEdit = await isProjectLead(id, profile.id, isExec(profile.role));
+  // Only a PM or SC of this project marks attendance. Execs read it.
+  const canMark = await isProjectLead(id, profile.id, false);
 
   const [tasks, members, allProfiles] = await Promise.all([
     getTasksForProject(id),
@@ -65,9 +71,20 @@ export async function ProjectDetail({ id, backHref }: { id: string; backHref: st
         />
       </div>
 
+      {canEdit && pmNames(project).length === 0 && (
+        <Alert>
+          <TriangleAlert aria-hidden />
+          <span>
+            <b>This project has no project manager.</b> Attendance can&apos;t be marked until one is set. Use Edit project to set one.
+          </span>
+        </Alert>
+      )}
+
       <div data-tour="team">
         <TeamRoster projectId={id} members={members} allProfiles={allProfiles} canEdit={canEdit} />
       </div>
+
+      <MeetingsCard projectId={id} quarterId={project.quarter_id} canMark={canMark} />
 
       <div data-tour="tasks">
         <TaskList

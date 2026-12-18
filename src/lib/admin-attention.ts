@@ -140,7 +140,7 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       kind: "marks",
       label: `${plural(counts.bookingsToMark, "recruiting booking still needs", "recruiting bookings still need")} to be marked`,
       actionLabel: "Mark attendance",
-      href: withQuarterParam("/portal/admin/applicants?tab=attendance", counts.quarterId),
+      href: withQuarterParam("/portal/admin/applicants?section=info-sessions", counts.quarterId),
     });
   }
   if (counts.applicantsWithoutReviewer && counts.applicantsWithoutReviewer > 0) {
@@ -148,7 +148,7 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       kind: "reviewers",
       label: `${plural(counts.applicantsWithoutReviewer, "applicant has", "applicants have")} no reviewer yet`,
       actionLabel: "Assign reviewers",
-      href: withQuarterParam("/portal/admin/applicants?tab=progress", counts.quarterId),
+      href: withQuarterParam("/portal/admin/applicants/scoring", counts.quarterId),
     });
   }
   if (counts.interviewSlotShortfall && counts.interviewSlotShortfall > 0) {
@@ -156,7 +156,7 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       kind: "interview-slots",
       label: `Add ${plural(counts.interviewSlotShortfall, "more interview slot", "more interview slots")} so everyone invited can book`,
       actionLabel: "Add availability",
-      href: "/portal/admin/scheduling",
+      href: "/portal/admin/applicants/interviews",
     });
   }
 
@@ -186,4 +186,11 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
   }
 
   return items;
+}
+
+/** The sentence shown under the queue when some checks could not be read. Null when everything loaded. */
+export function failedChecksMessage(failed: string[]): string | null {
+  if (failed.length === 0) return null;
+  const names = failed.length === 1 ? failed[0] : `${failed.slice(0, -1).join(", ")} and ${failed[failed.length - 1]}`;
+  return `${names} didn't load, so this list may be missing items.`;
 }

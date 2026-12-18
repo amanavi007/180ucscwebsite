@@ -17,6 +17,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CutoffBar } from "./interview-cutoff";
 import { Segmented } from "./segmented";
+import { Pager } from "@/components/pager";
+import { useSearchParams } from "next/navigation";
+import { pageRows, parsePage, parsePageSize, PAGE_SIZES } from "@/lib/paging";
 
 type Filter = "all" | "engaged" | "none";
 type Sort = "points" | "name";
@@ -88,6 +91,9 @@ export function ApplicantsView({
   onAdd: () => void;
 }) {
   const [search, setSearch] = useState("");
+  // Page and size live in the address bar, so a reload or a shared link lands on the same rows.
+  const urlParams = useSearchParams();
+  const size = parsePageSize(urlParams.get("size"));
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("points");
   const [stage, setStage] = useState<Stage | null>(null);
@@ -150,6 +156,23 @@ export function ApplicantsView({
     };
   }, [scored, interviewCutoff, invited]);
   // The line only means something in the full ranking, so it hides while the list is sorted by name or narrowed.
+  const page = parsePage(urlParams.get("page"), visible.length, size);
+  const shown = useMemo(() => pageRows(visible, page, size), [visible, page, size]);
+  const offset = (page - 1) * size;
+  function setPaging(changes: { page?: number; size?: number }) {
+    const params = new URLSearchParams(window.location.search);
+    if (changes.size !== undefined) {
+      if (changes.size === PAGE_SIZES[0]) params.delete("size");
+      else params.set("size", String(changes.size));
+      params.delete("page");
+    }
+    if (changes.page !== undefined) {
+      if (changes.page <= 1) params.delete("page");
+      else params.set("page", String(changes.page));
+    }
+    const qs = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
+  }
   const showLine = interviewCutoff !== null && sort === "points" && filter === "all" && stage === null && search.trim() === "";
   const lineIndex = showLine ? visible.findIndex((r) => !meetsCutoff(r.total, interviewCutoff)) : -1;
   // Emails of whoever is on screen, so a filtered list can go straight into a reminder.
@@ -415,14 +438,22 @@ export function ApplicantsView({
             <span>Reviews</span>
           </div>
           <ul>
-            {visible.map((r, i) => (
+            {shown.map((r, n) => {
+              const i = offset + n;
+              return (
               <Fragment key={r.id}>
                 {showLine && i === lineIndex && <CutoffLine cutoff={interviewCutoff} above={i} />}
                 {renderRow(r, sort === "points" ? String(r.rank) : "")}
               </Fragment>
-            ))}
-            {showLine && lineIndex === -1 && <CutoffLine cutoff={interviewCutoff} above={visible.length} />}
+              );
+            })}
+            {showLine && lineIndex === -1 && page * size >= visible.length && <CutoffLine cutoff={interviewCutoff} above={visible.length} />}
           </ul>
+          {visible.length > PAGE_SIZES[0] && (
+            <div className="border-t px-5 py-3">
+              <Pager total={visible.length} page={page} size={size} noun="applicants" onChange={setPaging} />
+            </div>
+          )}
         </div>
       )}
       <p className="text-[13px] text-muted-foreground">

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { getQuarters } from "@/lib/data/quarters";
 import { defaultQuarterId, resolveQuarterId } from "@/lib/admin-nav";
 import {
@@ -11,9 +12,6 @@ import {
 import { getAttendanceData } from "@/lib/data/recruit-import";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { getScoringBundle } from "@/lib/data/recruit-scoring";
-import { DEFAULT_RESEARCH_PROMPTS } from "@/lib/interview-guide";
-import { getInterviewWorkspace, type InterviewWorkspace } from "@/lib/data/interview-sessions";
-import { getOrgTodayDateString } from "@/lib/date";
 import { findDuplicatePairs } from "@/lib/recruit-matching";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,8 +19,13 @@ import { ApplicantsWorkspace } from "./applicants-workspace";
 
 export const metadata: Metadata = { title: "Admin · Applicants" };
 
-export default async function ApplicantsPage({ searchParams }: { searchParams: Promise<{ quarter?: string }> }) {
-  const [{ quarter }, quarters] = await Promise.all([searchParams, getQuarters()]);
+export default async function ApplicantsPage({ searchParams }: { searchParams: Promise<{ quarter?: string; tab?: string }> }) {
+  const [{ quarter, tab }, quarters] = await Promise.all([searchParams, getQuarters()]);
+  // Old tab addresses, kept for bookmarks and sent emails.
+  const q = quarter ? `quarter=${encodeURIComponent(quarter)}` : "";
+  if (tab === "queue" || tab === "progress") redirect(`/portal/admin/applicants/scoring${q ? `?${q}` : ""}`);
+  if (tab === "attendance") redirect(`/portal/admin/applicants?${[q, "section=info-sessions"].filter(Boolean).join("&")}`);
+  if (tab === "duplicates") redirect(`/portal/admin/applicants?${[q, "section=duplicates"].filter(Boolean).join("&")}`);
   const quarterId = resolveQuarterId(quarter, quarters, defaultQuarterId(quarters));
 
   if (!quarterId) {
@@ -39,7 +42,7 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
   }
 
   const profile = await getCurrentProfile();
-  const [rows, categories, events, dismissed, merges, attendance, scoring, interviews] = await Promise.all([
+  const [rows, categories, events, dismissed, merges, attendance, scoring] = await Promise.all([
     getApplicantRows(quarterId),
     getRecruitCategories(),
     getRecruitEvents(quarterId),
@@ -47,11 +50,6 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
     getRecentMerges(quarterId),
     getAttendanceData(quarterId),
     getScoringBundle(quarterId, profile.id),
-    // The interview workspace is new; if its tables aren't there yet, the rest of Recruiting should still load.
-    getInterviewWorkspace(quarterId, profile.id, getOrgTodayDateString()).catch((error): InterviewWorkspace => {
-      console.error("Interview workspace failed:", error);
-      return { rows: [], pickable: [], today: getOrgTodayDateString(), researchPrompts: DEFAULT_RESEARCH_PROMPTS };
-    }),
   ]);
   const supabase = await createClient();
   const { data: invitees } = await supabase.from("interview_invitees").select("email");
@@ -74,7 +72,6 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
       merges={merges}
       attendance={attendance}
       scoring={scoring}
-      interviews={interviews}
       invitedEmails={(invitees ?? []).map((i) => i.email)}
       bookedEmails={(booked ?? []).map((b) => b.applicant_email)}
       existingOrgEmails={(profileEmails ?? []).map((p) => p.email).filter((e): e is string => !!e)}

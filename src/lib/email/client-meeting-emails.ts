@@ -225,7 +225,7 @@ const panelLine = (names: string[]) =>
   names.length > 0 ? names.join(", ") : "none yet";
 
 const portalLink = (siteUrl: string) =>
-  `${siteUrl}/portal/admin/client-meetings?tab=bookings`;
+  `${siteUrl}/portal/admin/outreach/client-calls`;
 
 function execDetailsList(i: ClientMeetingExecEmailInput): string {
   const link = i.meetingUrl
