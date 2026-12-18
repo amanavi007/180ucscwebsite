@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -13,6 +13,7 @@ import {
 import { ListSearch } from "@/components/list-search";
 import { FilterChip } from "@/components/filter-chip";
 import { useFilteredList } from "@/lib/use-filtered-list";
+import { projectsBase } from "@/lib/project-paths";
 import { pmNames } from "@/lib/project-leads";
 import { ProjectBoard } from "./project-board";
 import { ProjectTable } from "./project-table";
@@ -46,6 +47,7 @@ export function ProjectsView({
   view: "board" | "table";
 }) {
   const router = useRouter();
+  const base = projectsBase(usePathname());
   const [mineOnly, setMineOnly] = useState(false);
   const mine = new Set(myProjectIds);
 
@@ -57,7 +59,7 @@ export function ProjectsView({
     const nextView = next.view ?? view;
     if (nextQuarter) params.set("quarter", nextQuarter);
     if (nextView) params.set("view", nextView);
-    router.push(`/portal/projects?${params.toString()}`);
+    router.push(`${base}?${params.toString()}`);
   }
 
   const { query, setQuery, filtered } = useFilteredList<ProjectWithRelations>(projects, [

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { projectsBase } from "@/lib/project-paths";
 import { toast } from "sonner";
 import Link from "next/link";
 import {
@@ -56,6 +57,7 @@ function ProjectCard({
   dragging?: boolean;
 }) {
   const pms = pmNames(project);
+  const base = projectsBase(usePathname());
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: project.id,
     data: project,
@@ -77,7 +79,7 @@ function ProjectCard({
     >
       <CardHeader className="px-3">
         <Link
-          href={`/portal/projects/${project.id}`}
+          href={`${base}/${project.id}`}
           className="hover:underline"
           onPointerDown={(e) => e.stopPropagation()}
         >

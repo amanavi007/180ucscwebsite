@@ -74,7 +74,7 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       kind: "task-reviews",
       label: `${plural(counts.taskReviews, "consultant task is", "consultant tasks are")} waiting for your review`,
       actionLabel: "Review",
-      href: "/portal/admin/task-reviews",
+      href: "/portal/admin/projects/reviews",
     });
   }
   if (counts.outreachReplies && counts.outreachReplies > 0) {
@@ -173,7 +173,7 @@ export function buildAttentionItems(counts: AttentionCounts): AttentionItem[] {
       kind: "draft",
       label: "A team draft hasn't been finalized",
       actionLabel: "Review draft",
-      href: withQuarterParam("/portal/admin/team-builder", counts.quarterId),
+      href: withQuarterParam("/portal/admin/projects/teams", counts.quarterId),
     });
   }
   if (counts.pendingTeamSubmissions && counts.pendingTeamSubmissions > 0) {

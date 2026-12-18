@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { projectsBase } from "@/lib/project-paths";
 import { format } from "date-fns";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import {
@@ -65,6 +67,7 @@ function SortableHead({
 }
 
 export function ProjectTable({ projects }: { projects: ProjectWithRelations[] }) {
+  const base = projectsBase(usePathname());
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
@@ -123,7 +126,7 @@ export function ProjectTable({ projects }: { projects: ProjectWithRelations[] })
         {sorted.map((project) => (
           <TableRow key={project.id}>
             <TableCell className="font-medium">
-              <Link href={`/portal/projects/${project.id}`} className="hover:underline">
+              <Link href={`${base}/${project.id}`} className="hover:underline">
                 {project.client_name}
               </Link>
             </TableCell>

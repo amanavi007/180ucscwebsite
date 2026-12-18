@@ -10,6 +10,7 @@ export const ADMIN_HUB_HREF = "/portal/admin";
 /** Display order matters: the hub's area cards render in this order. */
 export const ADMIN_AREA_LABELS: Record<string, string> = {
   "admin-today": "Today",
+  "admin-projects": "Projects",
   "admin-recruiting": "Recruiting",
   "admin-scheduling": "Scheduling",
   "admin-outreach": "Outreach",

@@ -58,7 +58,7 @@ export function PlanSelect({
   const router = useRouter();
 
   function goToPlan(planId: string) {
-    router.push(`/portal/admin/team-builder?quarter=${quarterId}&plan=${planId}`);
+    router.push(`/portal/admin/projects/teams?quarter=${quarterId}&plan=${planId}`);
   }
 
   function openDialog(mode: DialogMode) {
@@ -113,7 +113,7 @@ export function PlanSelect({
       setDeleteOpen(false);
       const next = plans.find((p) => p.id !== selectedPlan.id);
       if (next) goToPlan(next.id);
-      else router.push(`/portal/admin/team-builder?quarter=${quarterId}`);
+      else router.push(`/portal/admin/projects/teams?quarter=${quarterId}`);
     });
   }
 

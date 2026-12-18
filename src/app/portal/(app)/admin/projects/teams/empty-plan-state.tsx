@@ -18,7 +18,7 @@ export function EmptyPlanState({ quarterId }: { quarterId: string }) {
         toast.error(result.error);
         return;
       }
-      router.push(`/portal/admin/team-builder?quarter=${quarterId}&plan=${result.id}`);
+      router.push(`/portal/admin/projects/teams?quarter=${quarterId}&plan=${result.id}`);
     });
   }
 

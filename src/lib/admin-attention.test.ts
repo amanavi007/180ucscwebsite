@@ -66,7 +66,7 @@ describe("buildAttentionItems", () => {
       label: "7 consultants are below the attendance threshold",
       href: "/portal/admin/stats?quarter=q1",
     });
-    expect(items[1].href).toBe("/portal/admin/team-builder?quarter=q1");
+    expect(items[1].href).toBe("/portal/admin/projects/teams?quarter=q1");
     expect(items[2].href).toBe("/portal/admin/team-page");
   });
 
@@ -91,7 +91,7 @@ describe("buildAttentionItems", () => {
   it("emits no ?quarter= when there is no quarter", () => {
     const items = buildAttentionItems({ ...CLEAR, quarterId: null, lowAttendance: 2, draftUnfinalized: true });
     expect(items[0].href).toBe("/portal/admin/stats");
-    expect(items[1].href).toBe("/portal/admin/team-builder");
+    expect(items[1].href).toBe("/portal/admin/projects/teams");
   });
 });
 
@@ -117,7 +117,7 @@ describe("task review attention item", () => {
     const items = buildAttentionItems({ ...CLEAR, taskReviews: 2, lowAttendance: 1 });
     expect(items.map((i) => i.kind)).toEqual(["task-reviews", "attendance"]);
     expect(items[0].label).toBe("2 consultant tasks are waiting for your review");
-    expect(items[0].href).toBe("/portal/admin/task-reviews");
+    expect(items[0].href).toBe("/portal/admin/projects/reviews");
   });
   it("is singular for one and omitted for zero or unavailable", () => {
     expect(buildAttentionItems({ ...CLEAR, taskReviews: 1 })[0].label).toBe("1 consultant task is waiting for your review");

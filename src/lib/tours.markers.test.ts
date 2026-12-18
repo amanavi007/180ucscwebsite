@@ -6,7 +6,7 @@ import { TOURS } from "./tours";
 const SOURCES: Record<string, string[]> = {
   profile: ["src/components/team/team-profile-form.tsx"],
   projects: ["src/app/portal/(app)/projects/projects-view.tsx", "src/app/portal/(app)/projects/project-board.tsx"],
-  project: ["src/app/portal/(app)/projects/[id]/page.tsx"],
+  project: ["src/app/portal/(app)/projects/[id]/project-detail.tsx"],
   calendar: ["src/app/portal/(app)/calendar/calendar-view.tsx"],
 };
 

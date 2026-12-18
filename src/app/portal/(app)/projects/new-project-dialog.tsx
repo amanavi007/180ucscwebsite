@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { projectsBase } from "@/lib/project-paths";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -61,6 +62,7 @@ export function NewProjectDialog({
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  const pathname = usePathname();
 
   function quarterLabel(id: string) {
     const q = quarters.find((q) => q.id === id);
@@ -115,7 +117,7 @@ export function NewProjectDialog({
       setOpen(false);
       reset();
       router.refresh();
-      if (result.id) router.push(`/portal/projects/${result.id}`);
+      if (result.id) router.push(`${projectsBase(pathname)}/${result.id}`);
     });
   }
 

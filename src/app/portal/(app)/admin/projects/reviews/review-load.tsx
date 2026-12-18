@@ -56,7 +56,7 @@ export function ReviewLoad({ rows, photos }: { rows: ExecReviewLoad[]; photos: R
                         <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-sm">
                           {r.waiting.map((w) => (
                             <li key={w.taskId} className="min-w-0 break-words">
-                              <Link href={`/portal/projects/${w.projectId}`} className="text-link hover:underline">
+                              <Link href={`/portal/admin/projects/${w.projectId}`} className="text-link hover:underline">
                                 {w.consultantName} · {w.taskName}
                               </Link>
                               <span className="text-muted-foreground">

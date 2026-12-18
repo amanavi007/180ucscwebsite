@@ -27,6 +27,7 @@ import {
 
 export type AdminGroup =
   | "admin-today"
+  | "admin-projects"
   | "admin-recruiting"
   | "admin-scheduling"
   | "admin-outreach"
@@ -131,7 +132,8 @@ export const NAV_LINKS: NavLink[] = [
 /** The seven places on the admin rail, in the order they show, with the group each sits under. `href` is where the place opens. */
 export const ADMIN_PLACES: { key: AdminGroup; label: string; href: string; icon: LucideIcon; hint: string; section: string }[] = [
   { key: "admin-today", label: "Today", href: "/portal/admin", icon: House, hint: "What needs you, activity", section: "Run" },
-  { key: "admin-people", label: "People", href: "/portal/admin/members", icon: Users2, hint: "Roster, teams, stats", section: "Run" },
+  { key: "admin-people", label: "People", href: "/portal/admin/members", icon: Users2, hint: "Roster, onboarding, team page", section: "Run" },
+  { key: "admin-projects", label: "Projects", href: "/portal/admin/projects", icon: Kanban, hint: "Projects, teams, reviews", section: "Run" },
   { key: "admin-recruiting", label: "Recruiting", href: "/portal/admin/applicants", icon: UserSearch, hint: "Applicants and scoring", section: "Grow" },
   { key: "admin-scheduling", label: "Scheduling", href: "/portal/admin/scheduling", icon: CalendarDays, hint: "Interviews and calls", section: "Grow" },
   { key: "admin-outreach", label: "Outreach", href: "/portal/admin/outreach", icon: Send, hint: "Replies and companies", section: "Grow" },
@@ -151,21 +153,38 @@ export const ADMIN_NAV_LINKS: NavLink[] = [
     group: "admin-today",
   },
   {
-    href: "/portal/admin/task-reviews",
-    label: "Task Reviews",
-    viewLabel: "Reviews",
-    icon: ClipboardCheck,
-    execOnly: true,
-    keywords: "review prelim research deliverable consultant tasks assigned exec revision comments",
-    group: "admin-today",
-  },
-  {
     href: "/portal/admin/activity",
     label: "Activity",
     icon: History,
     execOnly: true,
     keywords: "audit log",
     group: "admin-today",
+  },
+  {
+    href: "/portal/admin/projects",
+    label: "Projects",
+    icon: Kanban,
+    execOnly: true,
+    quarterScoped: true,
+    keywords: "client projects list status health pm project manager attendance tasks team",
+    group: "admin-projects",
+  },
+  {
+    href: "/portal/admin/projects/teams",
+    label: "Teams",
+    icon: Users2,
+    execOnly: true,
+    quarterScoped: true,
+    keywords: "team builder people drag drop roster draft plan pm sc finalize assign consultants",
+    group: "admin-projects",
+  },
+  {
+    href: "/portal/admin/projects/reviews",
+    label: "Work reviews",
+    icon: ClipboardCheck,
+    execOnly: true,
+    keywords: "task reviews review prelim research deliverable consultant tasks assigned exec revision comments",
+    group: "admin-projects",
   },
   {
     href: "/portal/admin/applicants",
@@ -247,16 +266,6 @@ export const ADMIN_NAV_LINKS: NavLink[] = [
     execOnly: true,
     quarterScoped: true,
     keywords: "people bulk create accounts reset password",
-    group: "admin-people",
-  },
-  {
-    href: "/portal/admin/team-builder",
-    label: "Team Builder",
-    viewLabel: "Teams",
-    icon: Users2,
-    execOnly: true,
-    keywords: "people drag drop roster draft plan pm sc",
-    quarterScoped: true,
     group: "admin-people",
   },
   {

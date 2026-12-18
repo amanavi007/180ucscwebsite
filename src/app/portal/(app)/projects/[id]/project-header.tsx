@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { projectsBase } from "@/lib/project-paths";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -76,6 +77,7 @@ export function ProjectHeader({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  const pathname = usePathname();
 
   const {
     register,
@@ -126,7 +128,7 @@ export function ProjectHeader({
         return;
       }
       toast.success("Project deleted.");
-      router.push("/portal/projects");
+      router.push(projectsBase(pathname));
     });
   }
 

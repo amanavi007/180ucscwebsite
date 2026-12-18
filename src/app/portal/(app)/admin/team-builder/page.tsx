@@ -1,59 +1,12 @@
-import type { Metadata } from "next";
-import { getQuarters } from "@/lib/data/quarters";
-import { getPlanBoard, getPlansForQuarter } from "@/lib/data/team-builder";
-import { PageHeader } from "@/components/page-header";
-import { TeamBuilderBoard } from "./team-builder-board";
-import { PlanSelect } from "./plan-select";
-import { EmptyPlanState } from "./empty-plan-state";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Admin · Team Builder" };
-
-export default async function TeamBuilderPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ quarter?: string; plan?: string }>;
-}) {
-  const { quarter, plan } = await searchParams;
-  const quarters = await getQuarters();
-
-  if (quarters.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No quarters yet. Create one in Setup first.
-      </p>
-    );
+/** Old address: this view now lives in the Projects place. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const qs = new URLSearchParams();
+  for (const key of ["quarter", "plan"]) {
+    const v = sp[key];
+    if (typeof v === "string") qs.set(key, v);
   }
-
-  const selectedQuarter =
-    quarters.find((q) => q.id === quarter) ?? quarters.find((q) => q.is_active) ?? quarters[0];
-
-  const plans = await getPlansForQuarter(selectedQuarter.id);
-  const selectedPlan = plans.find((p) => p.id === plan) ?? plans[0] ?? null;
-
-  const board = selectedPlan ? await getPlanBoard(selectedPlan.id, selectedQuarter.id) : null;
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="People"
-        description="Sketch out team drafts, then finalize the one you want to apply."
-        actions={
-          plans.length > 0 ? (
-            <PlanSelect quarterId={selectedQuarter.id} plans={plans} selectedPlan={selectedPlan} />
-          ) : undefined
-        }
-      />
-
-      {board && selectedPlan ? (
-        <TeamBuilderBoard
-          key={selectedPlan.id}
-          quarterId={selectedQuarter.id}
-          plan={selectedPlan}
-          board={board}
-        />
-      ) : (
-        <EmptyPlanState quarterId={selectedQuarter.id} />
-      )}
-    </div>
-  );
+  redirect(`/portal/admin/projects/teams${qs.size ? `?${qs}` : ""}`);
 }
