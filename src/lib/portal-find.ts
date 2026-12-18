@@ -21,6 +21,7 @@ export const PORTAL_ACTIONS: PortalAction[] = [
   { label: "Add members", where: "People › Roster", href: "/portal/admin/members?action=bulk-add", keywords: "create accounts new member bulk invite onboard import", execOnly: true, common: true },
   { label: "Reset a password", where: "People › Roster", href: "/portal/admin/members?action=find", keywords: "forgot locked out login sign in account", execOnly: true, common: true },
   { label: "Archive or remove a member", where: "People › Roster", href: "/portal/admin/members?action=find", keywords: "delete drop left quit deactivate", execOnly: true },
+  { label: "Review who's continuing next quarter", where: "People › Roster", href: "/portal/admin/members?tab=continuing", keywords: "continued interest form responses archive not returning leaving graduating alumni next quarter", execOnly: true },
   { label: "Build the teams", where: "Projects › Teams", href: "/portal/admin/projects/teams", keywords: "assign project team pm consultant draft roster plan", execOnly: true },
   { label: "Approve a team photo", where: "People › Team page", href: "/portal/admin/team-page", keywords: "headshot bio public pending our team", execOnly: true },
   { label: "Check on JC attendance", where: "People › Onboarding", href: "/portal/admin/onboarding", keywords: "junior consultants absences excused unexcused late drop", execOnly: true },

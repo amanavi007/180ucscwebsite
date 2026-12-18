@@ -18,6 +18,7 @@ import { BulkAddDialog } from "./bulk-add-dialog";
 import { MemberRow } from "./member-row";
 import { MemberInspector } from "./member-inspector";
 import { ArchivedSection } from "./archived-members";
+import { ContinuingReview } from "./continuing-review";
 
 type MemberSortKey = "name" | "role" | "attendance";
 type SortDir = "asc" | "desc";
@@ -129,10 +130,11 @@ export function MembersPanel({
         actions={<BulkAddDialog defaultPassword={defaultPassword} defaultOpen={action === "bulk-add"} />}
       />
 
-      <UrlTabs values={["active", "archived"]} fallback="active">
+      <UrlTabs values={["active", "archived", "continuing"]} fallback="active">
         <TabsList>
           <TabsTrigger value="active">Active {members.length}</TabsTrigger>
           <TabsTrigger value="archived">Archived {archivedMembers.length}</TabsTrigger>
+          <TabsTrigger value="continuing">Next quarter</TabsTrigger>
         </TabsList>
 
         <TabsContent value="active" className="pt-4">
@@ -217,6 +219,10 @@ export function MembersPanel({
 
         <TabsContent value="archived" className="pt-4">
           <ArchivedSection archivedMembers={archivedMembers} />
+        </TabsContent>
+
+        <TabsContent value="continuing">
+          <ContinuingReview members={members} />
         </TabsContent>
       </UrlTabs>
     </div>
