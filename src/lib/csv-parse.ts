@@ -1,5 +1,5 @@
-/** Parses a whole CSV text (quoted cells may contain commas, quotes and newlines). */
-export function parseCsvText(text: string): string[][] {
+/** Parses a whole CSV text (quoted cells may contain the delimiter, quotes and newlines). Pass "\t" for a paste from Google Sheets. */
+export function parseCsvText(text: string, delimiter = ","): string[][] {
   const src = text.replace(/^﻿/, "");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -15,7 +15,7 @@ export function parseCsvText(text: string): string[][] {
         } else inQuotes = false;
       } else cell += ch;
     } else if (ch === '"') inQuotes = true;
-    else if (ch === ",") {
+    else if (ch === delimiter) {
       row.push(cell);
       cell = "";
     } else if (ch === "\n" || ch === "\r") {
