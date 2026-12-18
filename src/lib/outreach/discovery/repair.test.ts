@@ -117,4 +117,28 @@ describe("runRepair", () => {
   it("does nothing when nothing is due", async () => {
     expect(await runRepair(deps({}), { limit: 10, concurrency: 2, budgetMs: 10_000 })).toMatchObject({ tried: 0 });
   });
+  it("still records a heartbeat result when the queue cannot be read, instead of throwing", async () => {
+    const d = deps({});
+    d.repairQueue = async () => { throw new Error("database unavailable"); };
+    const result = await runRepair(d, { limit: 10, concurrency: 2, budgetMs: 10_000 });
+    expect(result).toMatchObject({ tried: 0, errors: 1 });
+  });
+  it("repairs list companies and defers YC ones when the directory cannot be loaded, without marking YC companies gone", async () => {
+    const d = deps({});
+    d.loadDataset = async () => { throw new Error("dataset unavailable"); };
+    const robots = { reason: "The site's robots.txt does not allow it." };
+    const listItem = { id: "c2", attempts: 0, record: record({ source: "list", sourceRef: null, ...robots }) };
+    d.repairQueue = async () => [item(robots), listItem];
+    const result = await runRepair(d, { limit: 10, concurrency: 2, budgetMs: 10_000 });
+    expect(result).toMatchObject({ tried: 1, gaveUp: 1, notReached: 1, errors: 1 });
+    expect(d.saveRepair).toHaveBeenCalledTimes(1);
+  });
+  it("counts a company whose save fails as an error and still repairs the next one", async () => {
+    const d = deps({});
+    const robots = { reason: "The site's robots.txt does not allow it." };
+    d.repairQueue = async () => [item(robots), { ...item(robots), id: "c2" }];
+    d.saveRepair = vi.fn(async (id: string) => { if (id === "c1") throw new Error("database unavailable"); });
+    const result = await runRepair(d, { limit: 10, concurrency: 2, budgetMs: 10_000 });
+    expect(result).toMatchObject({ tried: 1, gaveUp: 1, errors: 1 });
+  });
 });

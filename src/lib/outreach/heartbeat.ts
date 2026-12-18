@@ -26,7 +26,11 @@ export function summarizeRun(job: HeartbeatJob, result: unknown): string {
     return typeof r.skipped === "string" && r.skipped ? `sent none (${r.skipped.replace(/_/g, " ")})` : `scheduled ${plural(num("scheduled"), "email")}`;
   }
   if (job === "agent") return `evaluated ${num("evaluated")}, submitted ${num("submitted")}, accepted ${num("accepted")}`;
-  if (job === "repair") return `tried ${num("tried")}, recovered ${num("recovered")}, gave up on ${num("gaveUp")}, still trying ${num("stillTrying")}`;
+  if (job === "repair") {
+    const parts = [`tried ${num("tried")}`, `recovered ${num("recovered")}`, `gave up on ${num("gaveUp")}`, `still trying ${num("stillTrying")}`];
+    if (num("errors") > 0) parts.push(`${plural(num("errors"), "error")} (shared step failed)`);
+    return parts.join(", ");
+  }
   return typeof r.skipped === "string" && r.skipped ? `added none (${r.skipped.replace(/_/g, " ")})` : `added ${plural(num("added"), "company", "companies")}, ${num("fromPool")} from the pool`;
 }
 

@@ -48,6 +48,9 @@ describe("summarizeRun", () => {
   it("says what repair did", () => {
     expect(summarizeRun("repair", { tried: 40, recovered: 6, gaveUp: 30, stillTrying: 4 })).toBe("tried 40, recovered 6, gave up on 30, still trying 4");
   });
+  it("says when repair hit a shared error", () => {
+    expect(summarizeRun("repair", { tried: 10, recovered: 1, gaveUp: 2, stillTrying: 7, errors: 1 })).toBe("tried 10, recovered 1, gave up on 2, still trying 7, 1 error (shared step failed)");
+  });
   it("says what drafting did", () => {
     expect(summarizeRun("prepare", { verified: 3, drafted: 1, followUps: 2, needsAttention: 2 })).toBe("checked 3, wrote 1 draft, 2 follow-ups, 2 need attention");
   });

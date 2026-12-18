@@ -193,15 +193,22 @@ export async function buildDiscoveryDeps(): Promise<DiscoveryDeps> {
 
 const RETRY_AFTER_MS = 20 * 3_600_000;
 
+/** A DNS lookup that never answers must not hold a repair worker past the run's time budget. */
+const withDnsTimeout = <T>(work: Promise<T>, ms = 5_000): Promise<T | null> =>
+  Promise.race([work.then((v) => v, () => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+
 const hostResolves = async (host: string) => {
   try {
-    return (await resolve4(host)).length > 0;
+    const v4 = await withDnsTimeout(resolve4(host));
+    if (v4) return v4.length > 0;
   } catch {
-    try {
-      return (await resolve6(host)).length > 0;
-    } catch {
-      return false;
-    }
+    // Fall through to IPv6.
+  }
+  try {
+    const v6 = await withDnsTimeout(resolve6(host));
+    return (v6 ?? []).length > 0;
+  } catch {
+    return false;
   }
 };
 

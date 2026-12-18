@@ -26,6 +26,8 @@ export interface RepairResult {
   gaveUp: number;
   stillTrying: number;
   notReached: number;
+  /** Shared steps that failed (queue, dataset, saving a result) instead of the run dying quietly. */
+  errors: number;
 }
 
 const TLDS = ["com", "io", "ai", "co", "app", "dev", "so", "health"];
@@ -143,15 +145,40 @@ export async function repairOne(item: RepairItem, dataset: Map<string, YcCompany
   }
 }
 
-/** One repair pass: each due problem company gets its next try. After the last try it moves to "failed" and nobody needs to look at it. */
+/** One repair pass: each due problem company gets its next try. After the last try it moves to "failed" and nobody needs to look at it. Never throws: a shared step failing must not stop the run from recording a heartbeat, or the job looks stopped when it only hit one bad lookup. */
 export async function runRepair(deps: RepairDeps, opts: PoolOptions & { limit: number }): Promise<RepairResult> {
-  const result: RepairResult = { tried: 0, recovered: 0, gaveUp: 0, stillTrying: 0, notReached: 0 };
-  const queue = await deps.repairQueue(opts.limit);
+  const result: RepairResult = { tried: 0, recovered: 0, gaveUp: 0, stillTrying: 0, notReached: 0, errors: 0 };
+  let queue: RepairItem[];
+  try {
+    queue = await deps.repairQueue(opts.limit);
+  } catch (err) {
+    console.error("repair queue failed:", err);
+    result.errors++;
+    return result;
+  }
   if (queue.length === 0) return result;
-  const dataset = new Map((await deps.loadDataset()).map((c) => [c.slug, c]));
-  result.notReached = await inParallel(queue, opts, deps.now, async (item) => {
-    const { record, attempts } = await repairOne(item, dataset, deps);
-    await deps.saveRepair(item.id, record, attempts);
+  // The directory listing is only needed for YC companies. If it cannot be loaded, repair the
+  // list companies that do not need it and leave the YC ones for tomorrow — never mark them
+  // "no longer listed" on the strength of a failed download.
+  let dataset: Map<string, YcCompany> | null = null;
+  try {
+    dataset = new Map((await deps.loadDataset()).map((c) => [c.slug, c]));
+  } catch (err) {
+    console.error("repair dataset failed:", err);
+    result.errors++;
+  }
+  const todo = dataset === null ? queue.filter((item) => item.record.source !== "yc") : queue;
+  result.notReached = queue.length - todo.length;
+  result.notReached += await inParallel(todo, opts, deps.now, async (item) => {
+    const { record, attempts } = await repairOne(item, dataset ?? new Map(), deps);
+    try {
+      await deps.saveRepair(item.id, record, attempts);
+    } catch (err) {
+      // The company keeps its old state and stays due, so a later run retries it.
+      console.error("repair save failed:", err);
+      result.errors++;
+      return;
+    }
     result.tried++;
     if (record.outcome === "ready" || record.outcome === "added") result.recovered++;
     else if (record.outcome === "failed" || record.outcome === "no_facts" || record.outcome === "duplicate") result.gaveUp++;
