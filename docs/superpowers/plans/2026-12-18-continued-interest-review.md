@@ -4,7 +4,7 @@
 
 **Goal:** An exec pastes the "continue next quarter?" Google Sheet into the portal, reviews who is and isn't returning, and archives the non-returning members in one action.
 
-**Architecture:** Pure matching logic in `src/lib/continued-interest.ts` (parse, normalize, group), a server action that loops the existing `archiveMember`, and one exec-only sub-page under People that holds the paste box and the review lists.
+**Architecture:** Pure matching logic in `src/lib/continued-interest.ts` (parse, normalize, group), a server action that loops the existing `archiveMember`, and a "Next quarter" tab on the People roster that holds the paste box and the review lists.
 
 **Tech Stack:** Next.js (App Router, server actions; read `node_modules/next/dist/docs/` before writing Next code), Supabase, vitest, shared UI components.
 
@@ -18,7 +18,7 @@
 - Execs are never preselected for archiving. PMs and SCs with no response go to Needs a look, unticked.
 - Archive reason (`graduated` | `left`) is picked by hand per person; no default; the Archive button is disabled until every ticked person has one.
 - Archiving goes through the existing `archiveMember` in `src/actions/members.ts` (audit log, team removal, task cleanup reused). Never call Supabase to archive directly.
-- Portal UI rules in `docs/ui-rulebook.md` apply: theme tokens only, one main button per page (the Archive button), status as a word in a `Badge`, `useConfirm` for the confirmation, `PageHeader`, `BackLink`, loading state, everything that can grow gets a max height and scrolls. Run the section 10 checks.
+- Portal UI rules in `docs/ui-rulebook.md` apply: theme tokens only, one lime button per page ("Add members"; Archive is a destructive outline button), status as a word in a `Badge`, `useConfirm` for the confirmation, `PageHeader`, `BackLink`, loading state, everything that can grow gets a max height and scrolls. Run the section 10 checks.
 - Commits: plain messages, no Claude/Co-Authored-By line (user rule).
 - A `"use server"` file may only export async functions (interfaces and types are fine).
 
@@ -90,23 +90,23 @@
 - [ ] **Step 2: Run** `npm run typecheck` and `npm run lint`. Expected: clean.
 - [ ] **Step 3: Commit** `git commit -am "members: archive a list of non-returning members in one action"`
 
-### Task 4: The review page
+### Task 4: The "Next quarter" tab on the People roster
+
+Placement decided with the /organize skill: a third `UrlTabs` tab on the roster page (`?tab=continuing`), not a sub-page. Two levels stay intact, no new route, no extra data fetch (the roster already has the member list).
 
 **Files:**
-- Create: `src/app/portal/(app)/admin/members/continuing/page.tsx` (server: loads `getAllProfiles()`, renders the client component; metadata title "Admin · Continuing members")
-- Create: `src/app/portal/(app)/admin/members/continuing/continuing-review.tsx` (client)
-- Create: `src/app/portal/(app)/admin/members/continuing/loading.tsx` (`PageSkeleton`, admin variant)
-- Modify: `src/app/portal/(app)/admin/members/members-panel.tsx` (secondary outline link button "Review continuing members" next to the page's main "Add members")
+- Create: `src/app/portal/(app)/admin/members/continuing-review.tsx` (client)
+- Modify: `src/app/portal/(app)/admin/members/members-panel.tsx` (`UrlTabs values={["active", "archived", "continuing"]}`, a third `TabsTrigger` "Next quarter" and `TabsContent` rendering `<ContinuingReview members={members} />`)
 - Modify: `src/lib/portal-find.ts` (one `PORTAL_ACTIONS` entry)
-- Modify: `docs/ui-rulebook.md` (section 7: one line saying this sub-page under People is reached from the roster's secondary button and carries a `BackLink`, like a project page)
+- Modify: `docs/ui-rulebook.md` (section 7: People's Roster has three tabs, Active, Archived and Next quarter)
 
 **Interfaces:**
-- Consumes: `parseContinuedSheet`, `buildReview`, `Review`, `ReviewRow`, `SheetResponse` (Tasks 1-2); `archiveContinuedMembers` (Task 3)
-- Produces: route `/portal/admin/members/continuing`
+- Consumes: `parseContinuedSheet`, `buildReview`, `Review`, `ReviewRow`, `SheetResponse` (Tasks 1-2); `archiveContinuedMembers` (Task 3); `Member` from `member-types.ts`
+- Produces: `ContinuingReview({ members }: { members: Member[] })`
 
-- [ ] **Step 1: ⌘K entry.** In `PORTAL_ACTIONS`: `{ label: "Review who's continuing next quarter", where: "People › Roster", href: "/portal/admin/members/continuing", keywords: "continued interest form responses archive not returning leaving graduating alumni next quarter", execOnly: true }`. Run `npx vitest run src/lib/portal-find.test.ts src/lib/admin-nav.test.ts` (and any nav guard tests); fix whatever they require for a nested route.
-- [ ] **Step 2: Build the page.** `PageHeader` title "Continuing members", description one line; `BackLink` to `/portal/admin/members` above it; warning callout (accent tint) that archiving removes people from their current-quarter team and clears their open tasks, so run it after the quarter closes. Input card: shared `Textarea` for the paste, a file input that reads a `.csv` into the same box, a date input "Count responses from" defaulting to Dec 1 of the current year, and a quiet "Review" button. Parse errors and `buildReview` errors show inline in plain words, no groups drawn.
+- [ ] **Step 1: ⌘K entry.** In `PORTAL_ACTIONS`: `{ label: "Review who's continuing next quarter", where: "People › Roster", href: "/portal/admin/members?tab=continuing", keywords: "continued interest form responses archive not returning leaving graduating alumni next quarter", execOnly: true }`. Run `npx vitest run src/lib/portal-find.test.ts src/lib/admin-nav.test.ts` (and any nav guard tests); fix whatever they require.
+- [ ] **Step 2: Input card.** Warning callout (accent tint) that archiving removes people from their current-quarter team and clears their open tasks, so run it after the quarter closes. Shared `Textarea` for the paste, a file input that reads a `.csv` into the same box, a date input "Count responses from" defaulting to Dec 1 of the current year, and a quiet (outline) "Review" button. Parse errors and `buildReview` errors show inline in plain words, and no groups are drawn.
 - [ ] **Step 3: Review lists.** Four sections with counts in the heading. Not continuing: each row has a checkbox (ticked), name, role, a `Badge` ("Said no" / "No response"), the response comment if any, and a reason select (Graduated / Left, empty by default); above the list a "Set reason for all ticked" select. Needs a look: same row, unticked, with the reason badge ("Exec", "No response, leads a team", "Unclear answer", "Shares a name with another member"). Unmatched names: the sheet name and answer, a member select (active members not already matched) or "Ignore"; choosing a member re-runs `buildReview` with `assignments`. Continuing: a collapsed list with name and comment, no checkboxes. Every list sits in a box with `max-h-[60dvh] overflow-auto` and `min-w-0` children.
-- [ ] **Step 4: Archive button.** The page's one main button, `lg`: "Archive N members" (N = ticked). Disabled until N > 0 and every ticked row has a reason, with a line beside it saying what's missing ("Pick Graduated or Left for 3 people"). Click opens `useConfirm` with the title "Archive N members?" and one sentence naming the consequence (moves them to Archived or Alumni, removes them from this quarter's teams). On finish: toast the success count; failed people stay listed with their error text; successes disappear and `router.refresh()` reloads members.
-- [ ] **Step 5: Verify.** Run `npm run typecheck`, `npm run lint`, `npm test`, and the section 10 checks from `docs/ui-rulebook.md`; all clean. Then run the dev server, sign in as an exec, paste the real sheet (the user's paste from the conversation) and check the groupings by eye: the 3 duplicate-submitters appear once, the September-only people are under Not continuing, execs are unticked. **Do not click Archive against real data while testing.** Also paste 500 lines and confirm the Archive button stays on screen.
+- [ ] **Step 4: Archive button.** Destructive style per the rulebook (white fill, red outline and text, never filled; the page's one lime button stays "Add members"): "Archive N members". Disabled until N > 0 and every ticked row has a reason, with a line beside it saying what's missing ("Pick Graduated or Left for 3 people"). Click opens `useConfirm` with the title "Archive N members?" and one sentence naming the consequence (moves them to Archived or Alumni, removes them from this quarter's teams). On finish: toast the success count; failed people stay listed with their error text; successes disappear and `router.refresh()` reloads members.
+- [ ] **Step 5: Verify.** Run `npm run typecheck`, `npm run lint`, `npm test`, and the section 10 checks from `docs/ui-rulebook.md`; all clean. Then run the dev server, sign in as an exec, open People > Next quarter, paste the real sheet (the user's paste from the conversation) and check the groupings by eye: the 3 duplicate-submitters appear once, the September-only people are under Not continuing, execs are unticked. **Do not click Archive against real data while testing.** Also paste 500 lines and confirm the Archive button stays on screen.
 - [ ] **Step 6: Commit** `git add -A src docs && git commit -m "people: review the continued-interest form and archive members who aren't returning"` (check `git status` first so the unrelated untracked planning files at the repo root are not added).

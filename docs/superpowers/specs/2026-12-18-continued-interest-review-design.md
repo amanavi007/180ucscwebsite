@@ -28,7 +28,7 @@ After each quarter's "Are you planning to continue?" Google Form closes, an exec
 - C. One-off script: no review step, not reusable, too risky with messy names.
 
 ## Left to the builder
-- Where the page lives: a new "Continued interest" tab/route under Admin → Members, exec-only like the rest.
+- Where it lives (decided): a third tab, "Next quarter", on the People roster (`?tab=continuing`), exec-only like the rest. Not a sub-page: the rulebook caps depth at place and view. The Archive button is the destructive outline style.
 - Parsing details: header-name detection (Timestamp, Name, the "continue" column, comments) rather than fixed positions; quoted multi-line headers.
 - Bulk action: sequential archiveMember calls with per-person success/failure reported; a failure (e.g. last active exec) doesn't stop the rest.
 - Tests for the parser/matcher (duplicates, different emails, cutoff, unmatched names, exec protection).
