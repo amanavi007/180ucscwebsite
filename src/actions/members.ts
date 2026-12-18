@@ -285,6 +285,32 @@ export async function archiveMember(userId: string, input: ArchiveMemberInput): 
   return {};
 }
 
+export interface ArchiveContinuedItem {
+  userId: string;
+  reason: "graduated" | "left";
+}
+
+export interface ArchiveContinuedResult {
+  error?: string;
+  results: { userId: string; error?: string }[];
+}
+
+/** Archives each person the exec ticked on the Next quarter tab. One failure (already archived, last exec) never stops the rest. */
+export async function archiveContinuedMembers(items: ArchiveContinuedItem[]): Promise<ArchiveContinuedResult> {
+  const denied = await requireExec();
+  if (denied) return { error: denied.error, results: [] };
+  if (items.length === 0) return { error: "Tick at least one person to archive.", results: [] };
+  if (items.length > 300) return { error: "That's too many at once. Archive 300 or fewer.", results: [] };
+
+  const results: ArchiveContinuedResult["results"] = [];
+  for (const item of items) {
+    const res = await archiveMember(item.userId, { reason: item.reason });
+    results.push({ userId: item.userId, error: res.error });
+  }
+  revalidatePath("/portal/admin/members");
+  return { results };
+}
+
 export async function restoreMember(userId: string): Promise<ActionResult> {
   const denied = await requireExec();
   if (denied) return denied;
