@@ -1,9 +1,14 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import type { createAdminClient } from "@/lib/supabase/admin";
 
 /** Who led a team in this quarter: user id -> "pm" or "sc" (a PM on one team and SC on another counts as PM). */
-export async function getQuarterLeads(quarterId: string): Promise<Record<string, "pm" | "sc">> {
-  const supabase = await createClient();
+/** Pass the service-role client for pages with no signed-in user (the public team page). */
+export async function getQuarterLeads(
+  quarterId: string,
+  client?: ReturnType<typeof createAdminClient>,
+): Promise<Record<string, "pm" | "sc">> {
+  const supabase = client ?? (await createClient());
   const { data, error } = await supabase
     .from("memberships")
     .select("user_id, team_role, project:projects!inner(quarter_id)")

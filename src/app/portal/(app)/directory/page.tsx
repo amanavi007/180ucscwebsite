@@ -3,11 +3,12 @@ import { getDirectory } from "@/lib/data/directory";
 import { getAlumni } from "@/lib/data/alumni";
 import { getApprovedPhotoUrls } from "@/lib/data/team-page";
 import { getActiveQuarter } from "@/lib/data/quarters";
+import { getQuarterLeads } from "@/lib/data/quarter-leads";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { getQuarterAttendanceRates } from "@/lib/data/attendance";
 import { getAttendanceAlertThreshold } from "@/lib/data/org-settings";
 import type { AttendanceRateResult } from "@/lib/attendance";
-import { isExec } from "@/lib/auth/roles";
+import { isExec, quarterRole } from "@/lib/auth/roles";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { PageHeader } from "@/components/page-header";
@@ -18,7 +19,14 @@ export const metadata: Metadata = { title: "Directory" };
 
 export default async function DirectoryPage() {
   const [profile, activeQuarter] = await Promise.all([getCurrentProfile(), getActiveQuarter()]);
-  const [rows, alumni, photos] = await Promise.all([getDirectory(activeQuarter?.id ?? null), getAlumni(), getApprovedPhotoUrls()]);
+  const [directoryRows, alumni, photos, leads] = await Promise.all([
+    getDirectory(activeQuarter?.id ?? null),
+    getAlumni(),
+    getApprovedPhotoUrls(),
+    activeQuarter ? getQuarterLeads(activeQuarter.id) : Promise.resolve(null),
+  ]);
+  // PM and SC are quarter roles: show them only for people who lead a team this quarter.
+  const rows = leads ? directoryRows.map((r) => ({ ...r, role: quarterRole(r.role, leads[r.user_id]) })) : directoryRows;
   const exec = isExec(profile.role);
 
   // Attendance rate is Exec-only, per the org's permission model.

@@ -2,7 +2,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { UserRole } from "@/lib/supabase/database.types";
-import { compareByRole } from "@/lib/auth/roles";
+import { compareByRole, quarterRole } from "@/lib/auth/roles";
+import { getQuarterLeads } from "@/lib/data/quarter-leads";
 import { teamPhotoUrl, type PublicTeamMember, type TeamProfileRow } from "@/lib/team-page";
 
 const ROW_COLUMNS =
@@ -32,12 +33,16 @@ export async function getPublicTeamMembers(): Promise<PublicTeamMember[]> {
     }[];
     const base = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 
+    // PM and SC are quarter roles: the public page shows who leads this quarter. With no active quarter it falls back to the stored role.
+    const { data: active } = await admin.from("quarters").select("id").eq("is_active", true).maybeSingle();
+    const leads = active ? await getQuarterLeads(active.id, admin) : null;
+
     return rows
       .filter((r) => r.profile && !r.profile.archived_at && r.photo_path && r.linkedin_url && r.major)
       .map((r) => ({
         id: r.profile_id,
         name: r.profile!.name,
-        role: r.profile!.role,
+        role: leads ? quarterRole(r.profile!.role, leads[r.profile_id]) : r.profile!.role,
         bio: r.bio,
         linkedinUrl: r.linkedin_url!,
         major: r.major!,
